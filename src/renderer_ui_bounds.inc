@@ -13,7 +13,10 @@ Rectangle GetTurnPanelBounds(void)
     const float panelHeight = UiScaled(316.0f);
     const float margin = UiScaled(24.0f);
 
-    return (Rectangle){(float)GetScreenWidth() - panelWidth - margin, (float)GetScreenHeight() * 0.5f - panelHeight * 0.5f - UiScaled(42.0f), panelWidth, panelHeight};
+    const Rectangle resources = GetPlayerPanelBounds();
+    const float y = fmaxf(resources.y + resources.height + UiScaled(10),
+                          GetScreenHeight() * 0.5f - panelHeight * 0.5f - UiScaled(42));
+    return (Rectangle){GetScreenWidth() - panelWidth - margin, y, panelWidth, panelHeight};
 }
 
 Rectangle GetTradeButtonBounds(void)
@@ -36,9 +39,23 @@ Rectangle GetSettingsButtonBounds(void)
     return (Rectangle){UiScaled(24.0f), UiScaled(24.0f), UiScaled(156.0f), UiScaled(42.0f)};
 }
 
+Rectangle GetBoardNoticeBounds(void)
+{
+    return (Rectangle){UiScaled(12), UiScaled(78), UiScaled(252), UiScaled(96)};
+}
+
+int GetGameLogVisibleRows(void)
+{
+    const float awardTop = GetScreenHeight() - UiScaled(12) - UiScaled(14) - 2 * UiScaled(176);
+    const float space = awardTop - UiScaled(184) - UiScaled(60);
+    const int rows = (int)(space / (UiScaled(42) + UiScaled(6)));
+    return rows < 1 ? 1 : (rows > 7 ? 7 : rows);
+}
+
 Rectangle GetGameLogBounds(void)
 {
-    return (Rectangle){UiScaled(24.0f), UiScaled(78.0f), UiScaled(372.0f), UiScaled(276.0f)};
+    const float height = UiScaled(52) + GetGameLogVisibleRows() * (UiScaled(42) + UiScaled(6));
+    return (Rectangle){UiScaled(12), UiScaled(184), UiScaled(252), height};
 }
 
 Rectangle GetGameLogBackToTopButtonBounds(void)

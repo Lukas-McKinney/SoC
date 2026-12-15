@@ -61,7 +61,7 @@ static Font LoadUiFont(const char *fontPath)
         codepoints[index++] = kExtraCodepoints[i];
     }
 
-    return LoadFontEx(fontPath, 64, codepoints, index);
+    return LoadFontEx(fontPath, 32, codepoints, index);
 }
 
 void LoadRendererAssets(void)
@@ -77,7 +77,11 @@ void LoadRendererAssets(void)
     }
 
     gOceanTexture = BuildOceanTexture(384, 332);
+#if defined(__linux__)
+    const char *fontPath = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+#else
     const char *fontPath = "C:/Windows/Fonts/georgia.ttf";
+#endif
     if (FileExists(fontPath))
     {
         gUiFont = LoadUiFont(fontPath);
@@ -134,6 +138,23 @@ int MeasureUiText(const char *text, int fontSize)
     return (int)MeasureTextEx(RendererGetUiFont(), text, (float)fontSize, UI_FONT_SPACING(fontSize)).x;
 }
 
+// Fit the seven-hex island between the HUD panels without changing logical board keys.
+Camera2D GetBoardCamera(void)
+{
+    const Rectangle log = GetGameLogBounds();
+    const Rectangle resources = GetPlayerPanelBounds();
+    const float left = log.x + log.width + 10;
+    const float right = resources.x - 10;
+    const float top = GetBoardNoticeBounds().y + 6;
+    const float bottom = GetScreenHeight() - 12;
+    const float widthScale = (right - left) / (7 * sqrtf(3) * BOARD_HEX_RADIUS);
+    const float heightScale = (bottom - top) / (11 * BOARD_HEX_RADIUS);
+    return (Camera2D){
+        .offset = {(left + right) / 2, (top + bottom) / 2},
+        .target = {GetScreenWidth() * BOARD_ORIGIN_X_FACTOR, GetScreenHeight() * BOARD_ORIGIN_Y_FACTOR},
+        .zoom = fminf(1, fminf(widthScale, heightScale))};
+}
+
 void DrawMap(const struct Map *map)
 {
     if (!gAssetsLoaded || map == NULL)
@@ -174,6 +195,7 @@ void DrawMap(const struct Map *map)
         }
     }
 
+    BeginMode2D(GetBoardCamera());
     for (int i = 0; i < oceanCount; i++)
     {
         Vector2 center = AxialToWorld(oceanCoords[i], origin, radius);
@@ -364,6 +386,7 @@ void DrawMap(const struct Map *map)
         }
     }
 
+    EndMode2D();
     if (uiFadeProgress > 0.0f)
     {
         if (uiFadeProgress >= 0.995f)
@@ -427,7 +450,6 @@ static void EnsureUiLayerRenderTexture(void)
 static void DrawMapUiLayer(const struct Map *map)
 {
     DrawOpponentVictoryBar(map);
-    DrawTurnBanner(map);
     DrawAwardCards(map);
     DrawPlayerPanel(map);
     DrawDevelopmentHand(map);
@@ -472,14 +494,7 @@ static void DrawMapUiLayer(const struct Map *map)
     {
         DrawDevelopmentCardDrawAnimation(map);
     }
-    if (uiHasCenteredStatus())
-    {
-        DrawCenteredStatus();
-    }
-    if (uiHasCenteredWarning())
-    {
-        DrawCenteredWarning();
-    }
+    DrawBoardFeedback(map);
     if (uiGetSettingsMenuOpenAmount() > 0.01f)
     {
         DrawSettingsModal();

@@ -418,37 +418,6 @@ float uiGetCenteredWarningAlpha(void)
     return 0.0f;
 }
 
-float uiGetCenteredWarningVerticalOffset(void)
-{
-    const float fadeIn = 0.12f;
-    const float hold = 2.8f;
-    const float fadeOut = 0.34f;
-    const float totalDuration = fadeIn + hold + fadeOut;
-    const float elapsed = gCenteredWarningStartTime < 0.0 ? totalDuration : (float)(GetTime() - gCenteredWarningStartTime);
-
-    if (gCenteredWarningText[0] == '\0')
-    {
-        return 0.0f;
-    }
-    if (elapsed <= 0.0f)
-    {
-        return -20.0f;
-    }
-    if (elapsed < fadeIn)
-    {
-        return -20.0f + 20.0f * (elapsed / fadeIn);
-    }
-    if (elapsed < fadeIn + hold)
-    {
-        return 0.0f;
-    }
-    if (elapsed < totalDuration)
-    {
-        return 24.0f * ((elapsed - fadeIn - hold) / fadeOut);
-    }
-    return 24.0f;
-}
-
 static void show_centered_status_internal(const char *text, enum UiNotificationTone tone, enum PlayerType player)
 {
     if (text == NULL || text[0] == '\0')
@@ -650,58 +619,6 @@ float uiGetCenteredStatusAlpha(void)
         return 1.0f - (elapsed - fadeIn - hold) / fadeOut;
     }
     return 0.0f;
-}
-
-float uiGetCenteredStatusVerticalOffset(void)
-{
-    const float fadeIn = 0.14f;
-    const float hold = 2.40f;
-    const float fadeOut = 0.36f;
-    const float totalDuration = fadeIn + hold + fadeOut;
-    const float elapsed = gCenteredStatusStartTime < 0.0 ? totalDuration : (float)(GetTime() - gCenteredStatusStartTime);
-
-    if (gCenteredStatusText[0] == '\0')
-    {
-        return 0.0f;
-    }
-    if (elapsed <= 0.0f)
-    {
-        return -44.0f;
-    }
-    if (elapsed < fadeIn)
-    {
-        return -44.0f + 44.0f * (elapsed / fadeIn);
-    }
-    if (elapsed < fadeIn + hold)
-    {
-        return 0.0f;
-    }
-    if (elapsed < totalDuration)
-    {
-        return 28.0f * ((elapsed - fadeIn - hold) / fadeOut);
-    }
-    return 28.0f;
-}
-
-float uiGetCenteredStatusEmphasis(void)
-{
-    const float duration = 0.58f;
-    const float elapsed = gCenteredStatusStartTime < 0.0 ? duration : (float)(GetTime() - gCenteredStatusStartTime);
-
-    if (gCenteredStatusText[0] == '\0')
-    {
-        return 0.0f;
-    }
-    if (elapsed <= 0.0f)
-    {
-        return 1.0f;
-    }
-    if (elapsed >= duration)
-    {
-        return 0.0f;
-    }
-
-    return 1.0f - elapsed / duration;
 }
 
 float uiGetTurnAnnouncementEmphasis(void)

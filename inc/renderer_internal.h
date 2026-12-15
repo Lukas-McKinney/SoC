@@ -66,6 +66,7 @@ bool IsCanonicalSharedCorner(int tileId, int cornerIndex);
 void PlaceSettlementOnSharedCorner(struct Map *map, int tileId, int cornerIndex, enum PlayerType player, enum StructureType structure);
 
 /* Board-drawing primitives shared by the board pipeline and interaction previews. */
+Camera2D GetBoardCamera(void);
 void DrawRoad(Vector2 center, float radius, int sideIndex, enum PlayerType player, bool placed, bool available, bool hovered, float popAmount);
 void DrawStructure(Vector2 center, float radius, int cornerIndex, enum PlayerType player, enum StructureType structure, bool available, bool hovered, float popAmount);
 void DrawPort(const struct PortVisual *port, Vector2 center, float radius);

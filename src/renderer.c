@@ -85,7 +85,7 @@ void HandleMapInput(struct MatchSession *session)
     const Rectangle victoryShowBoardButton = GetVictoryOverlayShowBoardButtonBounds();
     const Rectangle victoryRestartButton = GetVictoryOverlayRestartButtonBounds();
     const Rectangle victoryMenuButton = GetVictoryOverlayMenuButtonBounds();
-    const int gameLogVisibleRows = 7;
+    const int gameLogVisibleRows = GetGameLogVisibleRows();
     const bool setupSettlementMode = gameIsSetupSettlementTurn(map);
     const bool setupRoadMode = gameIsSetupRoadTurn(map);
     const bool hasPendingDiscards = gameHasPendingDiscards(map);
@@ -1063,6 +1063,7 @@ void HandleMapInput(struct MatchSession *session)
     gHoveredCornerTileId = -1;
     gHoveredCornerIndex = -1;
 
+    const Vector2 boardMouse = GetScreenToWorld2D(mouse, GetBoardCamera());
     if (needsThiefPlacement)
     {
         float bestTileDistance = radius * 0.95f;
@@ -1074,10 +1075,10 @@ void HandleMapInput(struct MatchSession *session)
             }
 
             const Vector2 center = AxialToWorld(kLandCoords[tileId], origin, radius);
-            const float dx = mouse.x - center.x;
-            const float dy = mouse.y - center.y;
+            const float dx = boardMouse.x - center.x;
+            const float dy = boardMouse.y - center.y;
             const float distance = sqrtf(dx * dx + dy * dy);
-            if (distance < bestTileDistance && IsMouseNearTile(mouse, center, radius))
+            if (distance < bestTileDistance && IsMouseNearTile(boardMouse, center, radius))
             {
                 bestTileDistance = distance;
                 gHoveredTileId = tileId;
@@ -1112,7 +1113,7 @@ void HandleMapInput(struct MatchSession *session)
                 GetSideCornerIndices(sideIndex, &aIndex, &bIndex);
                 const Vector2 a = PointOnHex(center, radius * 0.94f, aIndex);
                 const Vector2 b = PointOnHex(center, radius * 0.94f, bIndex);
-                const float distance = DistancePointToSegment(mouse, a, b);
+                const float distance = DistancePointToSegment(boardMouse, a, b);
 
                 if (distance < bestDistance)
                 {
@@ -1134,8 +1135,8 @@ void HandleMapInput(struct MatchSession *session)
             for (int cornerIndex = 0; cornerIndex < HEX_CORNERS; cornerIndex++)
             {
                 const Vector2 corner = PointOnHex(center, radius * 0.98f, cornerIndex);
-                const float dx = mouse.x - corner.x;
-                const float dy = mouse.y - corner.y;
+                const float dx = boardMouse.x - corner.x;
+                const float dy = boardMouse.y - corner.y;
                 const float distance = sqrtf(dx * dx + dy * dy);
                 if (distance < bestCornerDistance)
                 {

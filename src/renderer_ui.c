@@ -1022,54 +1022,26 @@ void DrawOpponentVictoryBar(const struct Map *map)
 {
     enum PlayerType displayedPlayers[MAX_PLAYERS];
     int displayedPlayerCount = 0;
-    const struct PlayerState *player = CurrentPlayerState(map);
-    const enum PlayerType localHuman = LocalHumanPlayer(map);
-    const bool includeLocalPlayer = localHuman >= PLAYER_RED &&
-                                    localHuman <= PLAYER_BLACK &&
-                                    gameIsPlayerActive(map, localHuman);
     Rectangle bar;
     const Color panelColor = UiPanelColor();
     const Color borderColor = UiPanelBorderColor();
     const Color textColor = UiTextColor();
     const Color mutedText = UiMutedTextColor();
-    const float slotWidth = UiScaled(132.0f);
-    const float slotHeight = UiScaled(34.0f);
+    float slotWidth = UiScaled(132.0f);
+    const float slotHeight = UiScaled(46.0f);
     const float slotGap = UiScaled(10.0f);
-    const float labelWidth = UiScaled(132.0f);
+    const float labelWidth = UiScaled(96.0f);
     const float padding = UiScaled(18.0f);
     float slotsWidth = 0.0f;
     float startX = 0.0f;
 
-    if (player == NULL)
-    {
-        return;
-    }
+    if (!map) return;
 
-    if (includeLocalPlayer)
-    {
-        displayedPlayers[displayedPlayerCount++] = localHuman;
-    }
-
+    // Keep every active seat in color order across hotseat handoffs.
     for (int candidate = PLAYER_RED; candidate <= PLAYER_BLACK; candidate++)
     {
-        if (!gameIsPlayerActive(map, (enum PlayerType)candidate))
-        {
-            continue;
-        }
-
-        if (includeLocalPlayer)
-        {
-            if (candidate == localHuman)
-            {
-                continue;
-            }
-        }
-        else if (candidate == player->type)
-        {
-            continue;
-        }
-
-        displayedPlayers[displayedPlayerCount++] = (enum PlayerType)candidate;
+        if (gameIsPlayerActive(map, (enum PlayerType)candidate))
+            displayedPlayers[displayedPlayerCount++] = (enum PlayerType)candidate;
     }
 
     if (displayedPlayerCount <= 0)
@@ -1077,16 +1049,20 @@ void DrawOpponentVictoryBar(const struct Map *map)
         return;
     }
 
+    const float left = GetSettingsButtonBounds().x + GetSettingsButtonBounds().width + UiScaled(12);
+    const float right = GetPlayerPanelBounds().x - UiScaled(12);
+    const float space = right - left - labelWidth - padding * 3 - (displayedPlayerCount - 1) * slotGap;
+    slotWidth = fminf(slotWidth, floorf(space / displayedPlayerCount));
     slotsWidth = displayedPlayerCount * slotWidth + (displayedPlayerCount - 1) * slotGap;
     bar = (Rectangle){
-        (float)GetScreenWidth() * 0.5f - (labelWidth + slotsWidth + padding * 3.0f) * 0.5f,
-        UiScaled(24.0f),
+        roundf((left + right - labelWidth - slotsWidth - padding * 3) * 0.5f),
+        UiScaled(8),
         labelWidth + slotsWidth + padding * 3.0f,
-        UiScaled(56.0f)};
+        UiScaled(62)};
     startX = bar.x + bar.width - padding - slotsWidth;
 
     DrawPanelFrame(bar, 0.14f, UiScaled(6.0f), UiScaled(8.0f), 0.10f, panelColor, borderColor);
-    DrawUiText(loc(includeLocalPlayer ? "Players" : "Opponents"), bar.x + padding, bar.y + UiScaled(8.0f), UiScaledFont(18), textColor);
+    DrawUiText(loc("Players"), bar.x + padding, bar.y + UiScaled(8.0f), UiScaledFont(18), textColor);
     DrawUiText(loc("Visible VP"), bar.x + padding, bar.y + UiScaled(30.0f), UiScaledFont(13), mutedText);
 
     for (int i = 0; i < displayedPlayerCount; i++)
@@ -1095,7 +1071,7 @@ void DrawOpponentVictoryBar(const struct Map *map)
         const int notificationCount = uiGetPlayerNotificationCount(displayedPlayer);
         const Rectangle slot = {
             startX + i * (slotWidth + slotGap),
-            bar.y + UiScaled(10.0f),
+            bar.y + UiScaled(8.0f),
             slotWidth,
             slotHeight};
         const char *name = ScoreboardPlayerName(map, displayedPlayer);
@@ -1108,7 +1084,7 @@ void DrawOpponentVictoryBar(const struct Map *map)
             slot.x + UiScaled(12.0f),
             slot.y,
             slot.width - UiScaled(12.0f) - scorePadding - (float)scoreWidth - nameGap,
-            slot.height};
+            UiScaled(26)};
 
         DrawRectangleRounded(slot, 0.24f, 8, Fade(UiReadablePlayerColor(displayedPlayer), IsDarkUiTheme() ? 0.26f : 0.18f));
         DrawRectangleLinesEx(slot, 1.5f, Fade(UiReadablePlayerColor(displayedPlayer), 0.85f));
@@ -1121,65 +1097,27 @@ void DrawOpponentVictoryBar(const struct Map *map)
             DrawLeftUiTextFitted(name, nameBounds, 0.0f, 16, 10, 0.0f, textColor);
             EndScissorMode();
         }
-        DrawUiText(score, slot.x + slot.width - scorePadding - scoreWidth, slot.y + UiScaled(5.0f), scoreFont, UiReadablePlayerColor(displayedPlayer));
+        DrawUiText(score, slot.x + slot.width - scorePadding - scoreWidth, slot.y + UiScaled(2.0f), scoreFont, UiReadablePlayerColor(displayedPlayer));
 
-        for (int notificationIndex = 0; notificationIndex < notificationCount; notificationIndex++)
+        // Keep the latest change inside its player's slot, even during rapid AI turns.
+        if (notificationCount > 0 && !uiIsPlayerNotificationDismissing(displayedPlayer, 0))
         {
-            const char *notificationText = uiGetPlayerNotificationText(displayedPlayer, notificationIndex);
-            const enum UiNotificationTone tone = uiGetPlayerNotificationTone(displayedPlayer, notificationIndex);
-            const float dismissProgress = uiGetPlayerNotificationDismissProgress(displayedPlayer, notificationIndex);
-            const int notificationFont = UiScaledFont(16);
-            const int notificationWidth = MeasureUiText(notificationText, notificationFont);
-            const float chipWidth = (float)(notificationWidth + UiScaled(20.0f));
-            const float chipHeight = UiScaled(22.0f);
-            const float chipX = slot.x + slot.width * 0.5f - chipWidth * 0.5f;
-            const float textX = slot.x + slot.width * 0.5f - notificationWidth * 0.5f;
-            Color notificationColor = mutedText;
-            Color chipFill = UiPanelHighlightColor();
-            Color chipBorder = UiDisabledBorderColor();
-            float alpha = 1.0f;
-            float y = bar.y + bar.height + UiScaled(10.0f) + notificationIndex * UiScaled(28.0f);
-
-            if (tone == UI_NOTIFICATION_POSITIVE)
-            {
-                notificationColor = (Color){70, 136, 78, 255};
-                chipFill = (Color){230, 242, 228, 248};
-                chipBorder = (Color){96, 150, 92, 255};
-            }
-            else if (tone == UI_NOTIFICATION_NEGATIVE)
-            {
-                notificationColor = (Color){176, 63, 52, 255};
-                chipFill = (Color){247, 229, 225, 248};
-                chipBorder = (Color){186, 88, 74, 255};
-            }
-            else if (tone == UI_NOTIFICATION_VICTORY)
-            {
-                notificationColor = (Color){184, 140, 43, 255};
-                chipFill = (Color){247, 239, 213, 248};
-                chipBorder = (Color){190, 150, 58, 255};
-            }
-
-            if (uiIsPlayerNotificationDismissing(displayedPlayer, notificationIndex))
-            {
-                alpha = 1.0f - dismissProgress;
-                y -= dismissProgress * UiScaled(22.0f);
-            }
-
-            DrawRectangleRounded(
-                (Rectangle){chipX, y, chipWidth, chipHeight},
-                0.45f,
-                8,
-                Fade(chipFill, alpha));
-            DrawRectangleLinesEx(
-                (Rectangle){chipX, y, chipWidth, chipHeight},
-                1.5f,
-                Fade(chipBorder, alpha));
-            DrawUiText(
-                notificationText,
-                textX,
-                y + UiScaled(3.0f),
-                notificationFont,
-                Fade(notificationColor, alpha));
+            const Rectangle detail = {slot.x + UiScaled(7), slot.y + UiScaled(25),
+                                      slot.width - UiScaled(14), UiScaled(19)};
+            const char *latest = uiGetPlayerNotificationText(displayedPlayer, 0);
+            char summary[64] = {0};
+            int active = 1;
+            while (active < notificationCount && !uiIsPlayerNotificationDismissing(displayedPlayer, active))
+                ++active;
+            if (active == 1)
+                snprintf(summary, sizeof(summary), "%s", latest);
+            else if (active == 2)
+                snprintf(summary, sizeof(summary), "%s  %s", latest, uiGetPlayerNotificationText(displayedPlayer, 1));
+            if (active > 2 || MeasureUiText(summary, UiScaledFont(14)) > detail.width)
+                snprintf(summary, sizeof(summary), "%s ...", latest);
+            BeginScissorMode((int)detail.x, (int)detail.y, (int)detail.width, (int)detail.height);
+            DrawLeftUiTextFitted(summary, detail, 0, 15, 13, 0, textColor);
+            EndScissorMode();
         }
     }
 }
@@ -1187,14 +1125,14 @@ void DrawOpponentVictoryBar(const struct Map *map)
 void DrawGameLog(void)
 {
     const int entryCount = uiGetGameLogEntryCount();
-    const int visibleRows = 7;
+    const int visibleRows = GetGameLogVisibleRows();
     const int scrollOffset = uiGetGameLogScrollOffset(visibleRows);
     const int visibleCount = entryCount - scrollOffset < visibleRows ? entryCount - scrollOffset : visibleRows;
     const Rectangle panel = GetGameLogBounds();
     const Rectangle backToTopButton = GetGameLogBackToTopButtonBounds();
     const float panelPadding = UiScaled(12.0f);
     const float headerY = panel.y + UiScaled(10.0f);
-    const float rowHeight = UiScaled(24.0f);
+    const float rowHeight = UiScaled(42.0f);
     const float rowGap = UiScaled(6.0f);
     const float rowStartY = panel.y + UiScaled(46.0f);
     const Color panelColor = UiPanelColor();
@@ -1275,9 +1213,18 @@ void DrawGameLog(void)
                              Fade(accentColor, alpha));
 
         textBounds.x += UiScaled(18.0f);
-        textBounds.y += UiScaled(2.0f);
         textBounds.width -= UiScaled(24.0f);
-        DrawLeftUiTextFitted(entryText, textBounds, 0.0f, 15, 11, 0.0f, Fade(rowTextColor, alpha));
+        char lines[2][96] = {{0}};
+        int font = UiScaledFont(16);
+        const int count = BuildWrappedUiLinesFitted(entryText, font, 12, (int)textBounds.width, lines, 2, &font);
+        const float step = font + 2;
+        BeginScissorMode((int)textBounds.x, (int)row.y, (int)textBounds.width, (int)row.height);
+        for (int line = 0; line < count; ++line)
+        {
+            const float top = row.y + (row.height - count * step) * 0.5f;
+            DrawUiText(lines[line], textBounds.x, roundf(top + line * step), font, Fade(rowTextColor, alpha));
+        }
+        EndScissorMode();
     }
 
     if (entryCount > visibleRows)
@@ -1295,189 +1242,84 @@ void DrawGameLog(void)
     }
 }
 
-void DrawTurnBanner(const struct Map *map)
+static void DrawBoardNotice(const char *text, Color accent)
 {
-    const struct MatchSession *session = matchSessionGetActive();
-    const enum PlayerType currentPlayer = map != NULL ? map->currentPlayer : PLAYER_NONE;
-    enum PlayerType bannerPlayer = currentPlayer;
-    const enum PlayerType localHuman = LocalHumanPlayer(map);
-    const float emphasis = uiGetTurnAnnouncementEmphasis();
-    const float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 3.8f);
-    bool currentPlayerValid = currentPlayer >= PLAYER_RED && currentPlayer <= PLAYER_BLACK;
-    bool currentHuman = false;
-    bool localTurn = false;
-    bool showHandoffHint = false;
-    int humanCount = 0;
-    const char *eyebrow = NULL;
-    const char *title = NULL;
-    const char *subtitle = "";
-    char subtitleLines[2][96] = {{0}};
-    const Color textColor = UiTextColor();
-    const Color mutedText = UiMutedTextColor();
-    const float maxPanelWidth = (float)GetScreenWidth() - 20.0f;
-    float width = 336.0f + emphasis * 20.0f;
-    float height = 74.0f + emphasis * 6.0f;
-    float subtitleLineHeight = 0.0f;
-    float titleY = 0.0f;
-    float subtitleY = 0.0f;
-    Rectangle panel = {0};
-    Rectangle accentStrip = {0};
-    Color accent = {171, 82, 54, 255};
-    Color border = {118, 88, 56, 255};
-    Color panelColor = {247, 240, 226, 246};
-    int contentWidth = 0;
-    int eyebrowFont = 14;
-    int titleFont = 26 + (int)(emphasis * 2.0f);
-    int subtitleFont = 14;
-    int subtitleLineCount = 0;
+    const Rectangle panel = GetBoardNoticeBounds();
+    const float padding = UiScaled(12);
+    const int width = (int)(panel.width - 2 * padding);
+    char lines[4][96] = {{0}};
+    int font = UiScaledFont(18);
+    const int count = BuildWrappedUiLinesFitted(text, font, UiScaledFont(14), width, lines, 4, &font);
+    const float step = font + UiScaled(3);
+    const float top = panel.y + (panel.height - count * step) * 0.5f;
 
-    if (map == NULL || gameHasWinner(map) || !currentPlayerValid)
+    DrawPanelFrame(panel, 0.12f, 3, 4, 0.08f, UiPanelHighlightColor(), accent);
+    DrawRectangleRounded((Rectangle){panel.x, panel.y, UiScaled(5), panel.height}, 0.5f, 6, accent);
+    BeginScissorMode((int)(panel.x + padding), (int)panel.y, width, (int)panel.height);
+    for (int i = 0; i < count; ++i)
     {
+        DrawUiText(lines[i], panel.x + padding, roundf(top + i * step), font, UiTextColor());
+    }
+    EndScissorMode();
+}
+
+void DrawBoardFeedback(const struct Map *map)
+{
+    // One fixed location, with warnings taking precedence over turn hints.
+    if (uiHasCenteredWarning())
+    {
+        DrawBoardNotice(uiGetCenteredWarningText(), (Color){196, 66, 51, 255});
         return;
     }
-
-    if (gameHasPendingDiscards(map))
+    if (uiHasCenteredStatus())
     {
-        bannerPlayer = gameGetCurrentDiscardPlayer(map);
-        currentPlayerValid = bannerPlayer >= PLAYER_RED && bannerPlayer <= PLAYER_BLACK;
-        if (!currentPlayerValid)
+        const enum PlayerType player = uiGetCenteredStatusPlayer();
+        Color accent = UiPanelBorderColor();
+        switch (uiGetCenteredStatusTone())
         {
-            return;
+        case UI_NOTIFICATION_POSITIVE: accent = (Color){66, 139, 80, 255}; break;
+        case UI_NOTIFICATION_NEGATIVE: accent = (Color){196, 66, 51, 255}; break;
+        case UI_NOTIFICATION_VICTORY: accent = (Color){185, 133, 34, 255}; break;
+        default: break;
         }
-    }
-
-    currentHuman = playerControlModeIsHuman(map->players[bannerPlayer].controlMode);
-    for (int player = PLAYER_RED; player <= PLAYER_BLACK; player++)
-    {
-        if (playerControlModeIsHuman(map->players[player].controlMode))
-        {
-            humanCount++;
-        }
-    }
-
-    localTurn = localHuman != PLAYER_NONE && matchSessionLocalControlsPlayer(session, bannerPlayer);
-    if (!currentHuman && !localTurn)
-    {
+        if (player >= PLAYER_RED && player <= PLAYER_BLACK)
+            accent = UiReadablePlayerColor(player);
+        DrawBoardNotice(uiGetCenteredStatusText(), accent);
         return;
     }
-
-    if (emphasis <= 0.02f)
-    {
+    if (!map || gameHasWinner(map) || uiGetTurnAnnouncementEmphasis() <= 0.02f)
         return;
-    }
 
-    accent = UiReadablePlayerColor(bannerPlayer);
-    border = ColorBrightness(accent, -0.36f);
-    panelColor = localTurn ? UiPanelHighlightColor() : UiPanelColor();
+    const bool discarding = gameHasPendingDiscards(map);
+    const enum PlayerType player = discarding ? gameGetCurrentDiscardPlayer(map) : map->currentPlayer;
+    if (player < PLAYER_RED || player > PLAYER_BLACK || !playerControlModeIsHuman(map->players[player].controlMode))
+        return;
 
-    eyebrow = localTurn ? loc("Your turn.") : loc("Current Player");
-    title = PlayerName(bannerPlayer);
+    const enum PlayerType local = LocalHumanPlayer(map);
+    const bool ownTurn = local != PLAYER_NONE && matchSessionLocalControlsPlayer(matchSessionGetActive(), player);
+    int humans = 0;
+    for (int i = PLAYER_RED; i <= PLAYER_BLACK; ++i)
+        if (playerControlModeIsHuman(map->players[i].controlMode)) humans++;
 
-    if (humanCount > 1 && localHuman == PLAYER_NONE && emphasis > 0.08f)
-    {
-        subtitle = loc("Pass the screen to continue");
-        showHandoffHint = true;
-    }
+    const char *hint = "";
+    if (humans > 1 && local == PLAYER_NONE)
+        hint = loc("Pass the screen to continue");
     else if (map->phase == GAME_PHASE_SETUP)
-    {
-        subtitle = map->setupNeedsRoad ? loc("Place 1 road") : loc("Place 1 settlement");
-    }
-    else if (gameHasPendingDiscards(map))
-    {
-        subtitle = loc("Discard Cards");
-    }
+        hint = map->setupNeedsRoad ? loc("Place 1 road") : loc("Place 1 settlement");
+    else if (discarding)
+        hint = loc("Discard Cards");
     else if (gameNeedsThiefPlacement(map))
-    {
-        subtitle = loc("Move Thief");
-    }
+        hint = loc("Move Thief");
     else if (gameNeedsThiefVictimSelection(map))
-    {
-        subtitle = loc("Steal Resource");
-    }
-    else if (localTurn && !map->rolledThisTurn)
-    {
-        subtitle = loc("Roll Dice (Enter)");
-    }
-    else if (localTurn && gameCanEndTurn(map))
-    {
-        subtitle = loc("End Turn");
-    }
+        hint = loc("Steal Resource");
+    else if (ownTurn && !map->rolledThisTurn)
+        hint = loc("Roll Dice (Enter)");
+    else if (ownTurn && gameCanEndTurn(map))
+        hint = loc("End Turn");
 
-    width = 320.0f + emphasis * 18.0f;
-    height = 74.0f + emphasis * 4.0f;
-    eyebrowFont = 14;
-    titleFont = 24 + (int)(emphasis * 2.0f);
-
-    if (width > maxPanelWidth)
-    {
-        width = maxPanelWidth;
-    }
-
-    contentWidth = (int)(width - 50.0f);
-    if (contentWidth < 210)
-    {
-        contentWidth = (int)(width - 38.0f);
-    }
-
-    eyebrowFont = FitUiTextFontSize(eyebrow, eyebrowFont, 13, contentWidth);
-    titleFont = FitUiTextFontSize(title, titleFont, 20, contentWidth);
-
-    if (subtitle[0] != '\0')
-    {
-        subtitleFont = showHandoffHint ? 16 : 15;
-        subtitleLineCount = BuildWrappedUiLinesFitted(subtitle, subtitleFont, 12, contentWidth, subtitleLines, 2, &subtitleFont);
-    }
-
-    subtitleLineHeight = (float)subtitleFont + 3.0f;
-    if (subtitleLineCount > 0)
-    {
-        height = 28.0f + (float)eyebrowFont + (float)titleFont + 6.0f + subtitleLineHeight * (float)subtitleLineCount + 12.0f;
-    }
-    else
-    {
-        height = 28.0f + (float)eyebrowFont + (float)titleFont + 12.0f;
-    }
-
-    if (height < 64.0f + emphasis * 4.0f)
-    {
-        height = 64.0f + emphasis * 4.0f;
-    }
-
-    panel = (Rectangle){
-        (float)GetScreenWidth() * 0.5f - width * 0.5f,
-        10.0f - emphasis * 2.0f,
-        width,
-        height};
-    accentStrip = (Rectangle){panel.x + 10.0f, panel.y + 8.0f, panel.width - 20.0f, 5.0f};
-    titleY = panel.y + 14.0f + (float)eyebrowFont + 2.0f;
-    subtitleY = titleY + (float)titleFont + 6.0f;
-
-    DrawRectangleRounded(
-        (Rectangle){panel.x + 6.0f, panel.y + 8.0f, panel.width, panel.height},
-        0.22f,
-        8,
-        Fade(BLACK, 0.10f + emphasis * 0.05f));
-    DrawRectangleRounded(
-        (Rectangle){panel.x - 4.0f - emphasis * 6.0f, panel.y - 2.0f - emphasis * 3.0f, panel.width + 8.0f + emphasis * 12.0f, panel.height + 4.0f + emphasis * 6.0f},
-        0.24f,
-        8,
-        Fade(accent, 0.06f + 0.06f * pulse + emphasis * 0.10f));
-    DrawRectangleRounded(panel, 0.22f, 8, panelColor);
-    DrawRectangleLinesEx(panel, 2.2f, Fade(border, 0.95f));
-    DrawRectangleRounded(accentStrip, 0.45f, 8, Fade(accent, 0.86f));
-    DrawCircleGradient((int)(panel.x + panel.width - 28.0f), (int)(panel.y + 16.0f), 14.0f + emphasis * 4.0f, Fade(accent, 0.18f + emphasis * 0.08f), BLANK);
-
-    DrawUiText(eyebrow, panel.x + 18.0f, panel.y + 16.0f, eyebrowFont, mutedText);
-    DrawUiText(title, panel.x + 18.0f, titleY, titleFont, accent);
-    for (int i = 0; i < subtitleLineCount; i++)
-    {
-        DrawUiText(
-            subtitleLines[i],
-            panel.x + 18.0f,
-            subtitleY + (float)i * subtitleLineHeight,
-            subtitleFont,
-            showHandoffHint ? textColor : mutedText);
-    }
+    char message[192];
+    snprintf(message, sizeof(message), "%s: %s\n%s", loc("Turn"), PlayerName(player), hint);
+    DrawBoardNotice(message, UiReadablePlayerColor(player));
 }
 
 bool GetHoveredDevelopmentHandCard(const struct Map *map, enum DevelopmentCardType *type)
@@ -1771,169 +1613,6 @@ void DrawDevelopmentPlayOverlay(const struct Map *map)
     }
 }
 
-void DrawCenteredWarning(void)
-{
-    char textBuffer[192];
-    char *lines[3] = {0};
-    int lineCount = 0;
-    const char *message = uiGetCenteredWarningText();
-    const float alpha = uiGetCenteredWarningAlpha();
-    const float yOffset = uiGetCenteredWarningVerticalOffset();
-    const float panelWidth = 500.0f;
-    const float panelHeight = 82.0f;
-    const Rectangle panel = {
-        (float)GetScreenWidth() * 0.5f - panelWidth * 0.5f,
-        (float)GetScreenHeight() * 0.5f - 162.0f + yOffset,
-        panelWidth,
-        panelHeight};
-    const Color panelColor = IsDarkUiTheme() ? (Color){74, 45, 48, 248} : (Color){249, 233, 230, 248};
-    const Color borderColor = IsDarkUiTheme() ? (Color){214, 105, 96, 255} : (Color){176, 63, 52, 255};
-    const Color textColor = IsDarkUiTheme() ? (Color){247, 204, 198, 255} : (Color){176, 41, 33, 255};
-
-    if (message == NULL || message[0] == '\0' || alpha <= 0.01f)
-    {
-        return;
-    }
-
-    strncpy(textBuffer, message, sizeof(textBuffer) - 1);
-    textBuffer[sizeof(textBuffer) - 1] = '\0';
-
-    {
-        char *line = textBuffer;
-        while (line != NULL && lineCount < 3)
-        {
-            char *next = strchr(line, '\n');
-            if (next != NULL)
-            {
-                *next = '\0';
-                next++;
-            }
-            lines[lineCount++] = line;
-            line = next;
-        }
-    }
-
-    DrawPanelFrame(panel, 0.18f, 7.0f, 9.0f, 0.11f * alpha, Fade(panelColor, alpha), Fade(borderColor, alpha));
-
-    for (int i = 0; i < lineCount; i++)
-    {
-        const int fontSize = 17;
-        const int lineWidth = MeasureUiText(lines[i], fontSize);
-        const float lineX = panel.x + panel.width * 0.5f - lineWidth * 0.5f;
-        const float lineY = panel.y + 18.0f + i * 24.0f;
-        DrawUiText(lines[i], lineX + 1.0f, lineY + 1.0f, fontSize, Fade((Color){92, 21, 17, 255}, alpha * 0.26f));
-        DrawUiText(lines[i], lineX, lineY, fontSize, Fade(textColor, alpha));
-    }
-}
-
-void DrawCenteredStatus(void)
-{
-    char lines[4][96] = {{0}};
-    int lineCount = 0;
-    const char *message = uiGetCenteredStatusText();
-    const enum UiNotificationTone tone = uiGetCenteredStatusTone();
-    const enum PlayerType accentPlayer = uiGetCenteredStatusPlayer();
-    const float alpha = uiGetCenteredStatusAlpha();
-    const float yOffset = uiGetCenteredStatusVerticalOffset();
-    const float emphasis = uiGetCenteredStatusEmphasis();
-    const int fontSize = 18;
-    const float lineStep = 22.0f;
-    float widestLine = 0.0f;
-    float panelWidth = 320.0f;
-    float panelHeight = 72.0f;
-    Rectangle panel = {0};
-    Rectangle scaledPanel = {0};
-    Color panelColor = UiPanelHighlightColor();
-    Color borderColor = UiPanelBorderColor();
-    Color textColor = UiTextColor();
-    Color glowColor = (Color){196, 158, 112, 255};
-    Color accentColor = (Color){196, 158, 112, 255};
-
-    if (message == NULL || message[0] == '\0' || alpha <= 0.01f)
-    {
-        return;
-    }
-
-    if (tone == UI_NOTIFICATION_POSITIVE)
-    {
-        panelColor = (Color){230, 242, 228, 248};
-        borderColor = (Color){78, 136, 76, 255};
-        textColor = (Color){47, 92, 48, 255};
-        glowColor = (Color){102, 178, 94, 255};
-    }
-    else if (tone == UI_NOTIFICATION_NEGATIVE)
-    {
-        panelColor = (Color){247, 229, 225, 248};
-        borderColor = (Color){176, 63, 52, 255};
-        textColor = (Color){140, 43, 34, 255};
-        glowColor = (Color){208, 92, 82, 255};
-    }
-    else if (tone == UI_NOTIFICATION_VICTORY)
-    {
-        panelColor = (Color){247, 239, 213, 248};
-        borderColor = (Color){184, 140, 43, 255};
-        textColor = (Color){120, 84, 19, 255};
-        glowColor = (Color){212, 175, 72, 255};
-    }
-
-    if (accentPlayer >= PLAYER_RED && accentPlayer <= PLAYER_BLACK)
-    {
-        accentColor = UiReadablePlayerColor(accentPlayer);
-        borderColor = ColorBrightness(accentColor, -0.28f);
-        textColor = accentColor;
-        glowColor = accentColor;
-    }
-
-    lineCount = BuildWrappedUiLines(message, fontSize, 338, lines, 4);
-    if (lineCount <= 0)
-    {
-        return;
-    }
-
-    for (int i = 0; i < lineCount; i++)
-    {
-        const int lineFontSize = (lineCount == 1 ? 20 : fontSize) + (int)roundf(2.0f * emphasis);
-        const float lineWidth = (float)MeasureUiText(lines[i], lineFontSize);
-        if (lineWidth > widestLine)
-        {
-            widestLine = lineWidth;
-        }
-    }
-
-    panelWidth = widestLine + 50.0f + emphasis * 16.0f;
-    if (panelWidth < 290.0f)
-    {
-        panelWidth = 290.0f;
-    }
-    if (panelWidth > 430.0f)
-    {
-        panelWidth = 430.0f;
-    }
-
-    panelHeight = 30.0f + (float)lineCount * lineStep;
-    panel = (Rectangle){
-        (float)GetScreenWidth() * 0.5f - panelWidth * 0.5f,
-        (float)GetScreenHeight() * 0.5f - 122.0f + yOffset,
-        panelWidth,
-        panelHeight};
-    scaledPanel = ScaleRectangleFromCenter(panel, 1.0f + emphasis * 0.07f);
-
-    DrawRectangleRounded((Rectangle){scaledPanel.x - 10.0f, scaledPanel.y - 8.0f, scaledPanel.width + 20.0f, scaledPanel.height + 16.0f}, 0.22f, 8, Fade(glowColor, alpha * (0.05f + 0.17f * emphasis)));
-    DrawRectangleRounded((Rectangle){scaledPanel.x + 8.0f, scaledPanel.y + 12.0f, scaledPanel.width, scaledPanel.height}, 0.18f, 8, Fade(BLACK, 0.13f * alpha));
-    DrawRectangleRounded(scaledPanel, 0.18f, 8, Fade(panelColor, alpha));
-    DrawRectangleLinesEx(scaledPanel, 2.0f + emphasis * 1.2f, Fade(borderColor, alpha));
-    DrawRectangleRounded((Rectangle){scaledPanel.x + 14.0f, scaledPanel.y + 10.0f, scaledPanel.width - 28.0f, 6.0f + emphasis * 3.0f}, 0.5f, 8, Fade(glowColor, alpha * (0.50f + 0.24f * emphasis)));
-    for (int i = 0; i < lineCount; i++)
-    {
-        const int lineFontSize = (lineCount == 1 ? 20 : fontSize) + (int)roundf(2.0f * emphasis);
-        const int width = MeasureUiText(lines[i], lineFontSize);
-        const float textY = scaledPanel.y + scaledPanel.height * 0.5f - (lineCount - 1) * lineStep * 0.5f - lineFontSize * 0.5f + i * lineStep + 2.0f;
-        const float textX = scaledPanel.x + scaledPanel.width * 0.5f - width * 0.5f;
-        DrawUiText(lines[i], textX + 1.2f, textY + 1.4f, lineFontSize, Fade(BLACK, alpha * 0.18f));
-        DrawUiText(lines[i], textX, textY, lineFontSize, Fade(textColor, alpha));
-    }
-}
-
 void DrawTurnPanel(const struct Map *map)
 {
     const Rectangle panel = GetTurnPanelBounds();
@@ -1964,7 +1643,7 @@ void DrawTurnPanel(const struct Map *map)
     DrawPanelFrame(panel, 0.08f, UiScaled(6.0f), UiScaled(8.0f), 0.10f, panelColor, borderColor);
     DrawRectangleRounded((Rectangle){panel.x + UiScaled(12.0f), panel.y + UiScaled(12.0f), panel.width - UiScaled(24.0f), UiScaled(8.0f)}, 0.4f, 8, Fade(turnAccent, 0.82f));
 
-    DrawUiText(turnTitle, panel.x + UiScaled(16.0f), headerTextY, UiScaledFont(22), turnAccent);
+    DrawLeftUiTextFitted(turnTitle, (Rectangle){panel.x + UiScaled(16), headerTextY, panel.width - UiScaled(108), UiScaled(21)}, 0, 21, 14, 0, turnAccent);
     DrawTurnPanelPlaytime(map, panel, mutedText);
     if (matchSessionIsNetplay(session))
     {
@@ -2216,7 +1895,8 @@ static float GameplayUiScale(void)
         scale = 1.36f;
     }
 
-    return scale;
+    // Leave room for both side panels and the trade buttons at 720p.
+    return fminf(scale, fmaxf(0.87f, GetScreenHeight() / 816.0f));
 }
 
 static float UiScaled(float value)

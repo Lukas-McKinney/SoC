@@ -278,7 +278,6 @@ static void FormatElapsedDuration(unsigned long long totalSeconds, char *buffer,
 static void DrawTurnPanelPlaytime(const struct Map *map, Rectangle panel, Color color)
 {
     char duration[24];
-    char label[48];
     const int fontSize = UiScaledFont(16);
     int width = 0;
     const float textY = panel.y + UiScaled(28.0f);
@@ -289,9 +288,8 @@ static void DrawTurnPanelPlaytime(const struct Map *map, Rectangle panel, Color 
     }
 
     FormatElapsedDuration(uiGetCurrentMatchPlaytimeSeconds(), duration, sizeof(duration));
-    snprintf(label, sizeof(label), loc("Playtime %s"), duration);
-    width = MeasureUiText(label, fontSize);
-    DrawUiText(label, panel.x + panel.width - UiScaled(16.0f) - width, textY, fontSize, color);
+    width = MeasureUiText(duration, fontSize);
+    DrawUiText(duration, panel.x + panel.width - UiScaled(16.0f) - width, textY, fontSize, color);
 }
 
 static const char *NetplayStatusLabel(const struct MatchSession *session)
