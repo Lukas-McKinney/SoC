@@ -1,3 +1,4 @@
+#include "relay_invite.h"
 #include "board_rules.h"
 #include "game_action.h"
 #include "game_logic.h"
@@ -119,6 +120,32 @@ static void set_process_env(const char *name, const char *value);
         }                                                                                                              \
     } while (0)
 
+static bool test_relay_invites(void)
+{
+    char text[192];
+    struct RelayInvite invite;
+    const char *invalid[] = {
+        "soc://:443/ROOM", "soc://host:0/ROOM", "soc://host:65536/X",
+        "soc://host:443/", "soc://host:443/X?role=HOST", "soc://host:443/X/Y",
+        "soc://host:443/12345678901234567890123456789012", "ws://host:443/X"
+    };
+    if (!relayInviteFormat(text, sizeof(text), "my-relay.example", 10000, "Az2_3-4.") ||
+        !relayInviteParse(text, &invite) || strcmp(invite.host, "my-relay.example") ||
+        invite.port != 10000 || strcmp(invite.room, "Az2_3-4.") ||
+        relayInviteFormat(text, 8, "localhost", 443, "ABCD"))
+    {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i)
+    {
+        if (relayInviteParse(invalid[i], &invite) || invite.port != 10000)
+        {
+            return false;
+        }
+    }
+    return relayInviteParse("soc://127.0.0.1:443/ABC123", &invite) && invite.port == 443;
+}
+
 int main(void)
 {
     const struct
@@ -126,6 +153,7 @@ int main(void)
         const char *name;
         bool (*fn)(void);
     } tests[] = {
+        {"relay invitations round-trip and reject invalid input", test_relay_invites},
         {"relay remote play starts a match and syncs remote setup actions",
          test_relay_remote_play_starts_and_syncs_remote_setup_actions},
         {"relay remote play survives partial websocket sends",
@@ -546,8 +574,27 @@ static bool run_relay_remote_play_sync_test(const char *relaySendChunk)
         goto cleanup;
     }
 
-    matchSessionConfigurePrivateClientRelay(&client, PLAYER_RED, "127.0.0.1", relayProcess.port, "remote-play-test");
-    if (!matchSessionOpenPrivateClientRelay(&client, relayProcess.port, "remote-play-test"))
+    /* A relay socket alone does not mean another player joined. */
+    const uint64_t deadline = now_ms() + kPumpTimeoutMs;
+    while (!netplayIsConnected(host.netplay) && now_ms() < deadline)
+    {
+        matchSessionUpdate(&host);
+        sleep_ms(5);
+    }
+    matchSessionUpdate(&host);
+    REQUIRE_TRUE(netplayIsConnected(host.netplay));
+    REQUIRE_TRUE(!matchSessionCanStartNetplayMatch(&host));
+    REQUIRE_EQ_INT(MATCH_CONNECTION_WAITING_FOR_PLAYER, host.connectionStatus);
+
+    char invitation[192];
+    struct RelayInvite parsed;
+    if (!relayInviteFormat(invitation, sizeof(invitation), "127.0.0.1", relayProcess.port, "remote-play-test") ||
+        !relayInviteParse(invitation, &parsed))
+    {
+        goto cleanup;
+    }
+    matchSessionConfigurePrivateClientRelay(&client, PLAYER_RED, parsed.host, parsed.port, parsed.room);
+    if (!matchSessionOpenPrivateClientRelay(&client, parsed.port, parsed.room))
     {
         goto cleanup;
     }
@@ -726,6 +773,7 @@ static bool test_relay_disconnect_emits_single_disconnect_event(void)
     }
 
     REQUIRE_TRUE(disconnectEvents == 1);
+    REQUIRE_TRUE(wait_for_relay_ready(relayProcess.port, kRelayReadyTimeoutMs));
 
     {
         const uint64_t quietDeadline = now_ms() + 200u;
@@ -746,6 +794,7 @@ static bool test_relay_disconnect_emits_single_disconnect_event(void)
     }
 
     REQUIRE_TRUE(disconnectEvents == 1);
+    REQUIRE_TRUE(wait_for_relay_ready(relayProcess.port, kRelayReadyTimeoutMs));
     success = true;
 
 cleanup:

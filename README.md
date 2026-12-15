@@ -208,6 +208,14 @@ The macOS build path uses `pkg-config` to discover Raylib and OpenSSL automatica
 make RAYLIB_CFLAGS="..." RAYLIB_LIBS="..." OPENSSL_CFLAGS="..." OPENSSL_LIBS="..."
 ```
 
+## Share a multiplayer invitation
+
+1. In **Multiplayer → Host**, enter the relay hostname or IPv4 address and port. Select **New Code** for a six-character room, or enter your own code. Leave the room blank for a direct LAN game.
+2. Select **Open Lobby** and **Copy Invite**. You can also copy the invitation before opening the lobby. Share it privately with your friend.
+3. In **Multiplayer → Join**, choose **Paste Invite** or press Ctrl+V. Check the relay address, port and room before selecting **Join Match**. The host can start after a compatible client connects.
+
+The invitation is plain text such as `soc://relay.example.com:443/ABC234`. It includes the relay address even when hidden on screen. A room code does not authenticate players or reserve the room. Generate a new code if the room is occupied. Older clients can enter the three fields manually.
+
 ## Internet Relay
 
 If your friends are not on the same LAN, you can run the bundled relay server on a public machine or VPS and connect both game clients to it.
