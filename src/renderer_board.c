@@ -73,7 +73,7 @@ void LoadRendererAssets(void)
 
     for (int type = TILE_FARMLAND; type <= TILE_DESERT; type++)
     {
-        gTileTextures[type] = BuildTerrainTexture((enum TileType)type, 384, 332);
+        gTileTextures[type] = BuildTerrainTexture((enum TileType)type);
     }
 
     gOceanTexture = BuildOceanTexture(384, 332);
@@ -183,22 +183,7 @@ void DrawMap(const struct Map *map)
             continue;
         }
 
-        DrawPoly(center, HEX_CORNERS, animatedRadius * 1.02f, -30.0f, (Color){56, 136, 191, 255});
-        DrawTexturedHex(gOceanTexture, center, animatedRadius * 1.02f, WHITE);
-        DrawCircleGradient((int)center.x, (int)center.y, animatedRadius * 0.92f, Fade((Color){189, 233, 250, 255}, 0.20f), BLANK);
-        DrawRing(center, animatedRadius * 0.56f, animatedRadius * 0.84f, 0.0f, 360.0f, 48, Fade((Color){14, 89, 149, 255}, 0.08f));
-        DrawLineEx(
-            (Vector2){center.x - animatedRadius * 0.46f, center.y - animatedRadius * 0.08f},
-            (Vector2){center.x - animatedRadius * 0.12f, center.y - animatedRadius * 0.14f},
-            3.0f,
-            Fade((Color){233, 249, 255, 255}, 0.42f));
-        DrawLineEx(
-            (Vector2){center.x + animatedRadius * 0.06f, center.y + animatedRadius * 0.10f},
-            (Vector2){center.x + animatedRadius * 0.38f, center.y + animatedRadius * 0.04f},
-            3.0f,
-            Fade((Color){233, 249, 255, 255}, 0.38f));
-        DrawCircleV((Vector2){center.x - animatedRadius * 0.10f, center.y + animatedRadius * 0.18f}, animatedRadius * 0.05f, Fade((Color){220, 245, 255, 255}, 0.18f));
-        DrawCircleV((Vector2){center.x + animatedRadius * 0.18f, center.y - animatedRadius * 0.18f}, animatedRadius * 0.04f, Fade((Color){220, 245, 255, 255}, 0.16f));
+        DrawTexturedHex(gOceanTexture, center, animatedRadius * 1.02f, i % 2 != 0);
 
         for (int portIndex = 0; portIndex < PORT_VISUAL_COUNT; portIndex++)
         {
@@ -222,13 +207,9 @@ void DrawMap(const struct Map *map)
             continue;
         }
 
-        DrawTileBaseBackground(tile->type, center, animatedRadius);
-        DrawTexturedHex(gTileTextures[tile->type], center, animatedRadius, WHITE);
-        DrawTileBackdrop(tile->type, center, animatedRadius * 0.82f);
-        DrawTilePattern(tile->type, center, animatedRadius * 0.72f);
-        DrawTileIllustration(tile->type, center, animatedRadius * 0.91f);
+        DrawTexturedHex(gTileTextures[tile->type], center, animatedRadius, i % 2 != 0 && tile->type != TILE_DESERT);
 
-        DrawPolyLinesEx(center, HEX_CORNERS, animatedRadius, -30.0f, 4.0f, Fade((Color){88, 57, 24, 255}, 0.95f));
+        DrawPolyLinesEx(center, HEX_CORNERS, animatedRadius, -30.0f, 2.5f, Fade((Color){88, 57, 24, 255}, 0.95f));
 
         if (recentRollHighlightProgress > 0.0f &&
             tile->diceNumber == recentRollValue &&

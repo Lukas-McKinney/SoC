@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include <raylib.h>
+#include <rlgl.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -1300,8 +1301,8 @@ void DrawRoad(Vector2 center, float radius, int sideIndex, enum PlayerType playe
     const Vector2 edgeB = PointOnHex(center, radius * 0.98f, bIndex);
     const Vector2 mid = LerpVec2(edgeA, edgeB, 0.5f);
     const float popScale = 1.0f + popAmount * 0.24f;
-    const Vector2 a = Vec2Add(mid, Vec2Scale((Vector2){LerpVec2(edgeA, edgeB, 0.18f).x - mid.x, LerpVec2(edgeA, edgeB, 0.18f).y - mid.y}, popScale));
-    const Vector2 b = Vec2Add(mid, Vec2Scale((Vector2){LerpVec2(edgeA, edgeB, 0.82f).x - mid.x, LerpVec2(edgeA, edgeB, 0.82f).y - mid.y}, popScale));
+    Vector2 a = Vec2Add(mid, Vec2Scale((Vector2){LerpVec2(edgeA, edgeB, 0.18f).x - mid.x, LerpVec2(edgeA, edgeB, 0.18f).y - mid.y}, popScale));
+    Vector2 b = Vec2Add(mid, Vec2Scale((Vector2){LerpVec2(edgeA, edgeB, 0.82f).x - mid.x, LerpVec2(edgeA, edgeB, 0.82f).y - mid.y}, popScale));
     const Color availableColor = hovered ? (Color){255, 235, 100, 255} : Fade((Color){248, 227, 161, 255}, 0.82f);
     const Color roadColor = placed ? PlayerColor(player) : availableColor;
     const float shadowWidth = (hovered ? 15.0f : 12.0f) * popScale;
@@ -1313,8 +1314,18 @@ void DrawRoad(Vector2 center, float radius, int sideIndex, enum PlayerType playe
         DrawLineEx(a, b, shadowWidth, Fade(BLACK, placed ? 0.14f : (hovered ? 0.20f : 0.12f)));
     }
 
+    if (placed)
+    {
+        DrawLineEx(a, b, bodyWidth + 3, (Color){59, 39, 34, 255});
+        DrawLineEx(a, b, bodyWidth, ColorBrightness(roadColor, -0.28f));
+        a.y -= popScale;
+        b.y -= popScale;
+        DrawLineEx(a, b, bodyWidth - 2, roadColor);
+        DrawLineEx(a, b, 2, ColorBrightness(roadColor, 0.32f));
+        return;
+    }
     DrawLineEx(a, b, bodyWidth, roadColor);
-    if (!placed && (available || hovered))
+    if (available || hovered)
     {
         DrawLineEx(a, b, highlightWidth, Fade(RAYWHITE, hovered ? 0.48f : 0.35f));
     }
@@ -1338,9 +1349,6 @@ void DrawStructure(Vector2 center, float radius, int cornerIndex, enum PlayerTyp
     const Color previewFill = hovered ? (Color){255, 235, 100, 245} : Fade((Color){248, 227, 161, 255}, 0.92f);
     const Color fill = available ? previewFill : (hovered ? Fade(PlayerColor(player), 0.70f) : PlayerColor(player));
     const Color outline = available ? (hovered ? (Color){100, 70, 0, 255} : (Color){120, 90, 40, 255}) : (hovered ? Fade((Color){236, 220, 187, 255}, 0.85f) : (Color){80, 50, 28, 255});
-    const Color roof = hovered ? Fade(ColorBrightness(fill, -0.16f), 0.80f) : (available ? Fade(ColorBrightness(fill, -0.20f), 0.75f) : ColorBrightness(fill, -0.20f));
-    const Color shadow = Fade(BLACK, available ? (hovered ? 0.18f : 0.12f) : (hovered ? 0.12f : 0.14f));
-
     if (placementAnimating)
     {
         const float pulseOuter = radius * (0.08f + 0.22f * clampedProgress);
@@ -1352,105 +1360,52 @@ void DrawStructure(Vector2 center, float radius, int cornerIndex, enum PlayerTyp
         DrawCircleV((Vector2){corner.x, corner.y + radius * 0.02f}, shadowRadius, Fade(BLACK, 0.14f * popAmount));
     }
 
+    // Work in local coordinates so placement previews and landings share the silhouette.
+    const float unit = radius * popScale / 68.0f;
+    const Color light = ColorBrightness(fill, 0.30f);
+    const Color shade = ColorBrightness(fill, -0.36f);
+    const Color window = (Color){255, 223, 132, 255};
+    rlPushMatrix();
+    rlTranslatef(animatedCorner.x, animatedCorner.y, 0);
+    rlScalef(unit, unit, 1);
+    DrawEllipse(1, 10, structure == STRUCTURE_CITY ? 16 : 12, 4, Fade(BLACK, 0.28f));
+
     if (structure == STRUCTURE_CITY)
     {
-        const float width = radius * 0.30f * popScale;
-        const float height = radius * 0.18f * popScale;
-        const float roofHeight = radius * 0.12f * popScale;
-        const Rectangle base = {
-            animatedCorner.x - width * 0.5f,
-            animatedCorner.y - height * 0.06f,
-            width,
-            height};
-        const Rectangle keep = {
-            animatedCorner.x - width * 0.18f,
-            base.y - height * 0.58f,
-            width * 0.36f,
-            height * 0.72f};
-        const Rectangle leftTower = {
-            base.x + width * 0.04f,
-            base.y - height * 0.42f,
-            width * 0.20f,
-            height * 0.58f};
-        const Rectangle rightTower = {
-            base.x + width * 0.76f,
-            base.y - height * 0.42f,
-            width * 0.20f,
-            height * 0.58f};
-
-        DrawRectangleRounded((Rectangle){base.x + radius * 0.01f, base.y + radius * 0.03f, base.width, base.height}, 0.12f, 6, shadow);
-        DrawRectangleRounded(base, 0.12f, 6, fill);
-        DrawRectangleLinesEx(base, 1.8f, outline);
-
-        DrawRectangleRounded((Rectangle){keep.x + radius * 0.008f, keep.y + radius * 0.02f, keep.width, keep.height}, 0.10f, 6, shadow);
-        DrawRectangleRounded(keep, 0.10f, 6, fill);
-        DrawRectangleLinesEx(keep, 1.6f, outline);
-
-        DrawRectangleRounded((Rectangle){leftTower.x + radius * 0.008f, leftTower.y + radius * 0.02f, leftTower.width, leftTower.height}, 0.10f, 6, shadow);
-        DrawRectangleRounded(leftTower, 0.10f, 6, fill);
-        DrawRectangleLinesEx(leftTower, 1.5f, outline);
-
-        DrawRectangleRounded((Rectangle){rightTower.x + radius * 0.008f, rightTower.y + radius * 0.02f, rightTower.width, rightTower.height}, 0.10f, 6, shadow);
-        DrawRectangleRounded(rightTower, 0.10f, 6, fill);
-        DrawRectangleLinesEx(rightTower, 1.5f, outline);
-
-        DrawTriangle(
-            (Vector2){animatedCorner.x, keep.y - roofHeight},
-            (Vector2){keep.x - radius * 0.01f, keep.y + radius * 0.02f},
-            (Vector2){keep.x + keep.width + radius * 0.01f, keep.y + radius * 0.02f},
-            roof);
-        DrawTriangleLines(
-            (Vector2){animatedCorner.x, keep.y - roofHeight},
-            (Vector2){keep.x - radius * 0.01f, keep.y + radius * 0.02f},
-            (Vector2){keep.x + keep.width + radius * 0.01f, keep.y + radius * 0.02f},
-            outline);
-        DrawTriangle(
-            (Vector2){leftTower.x + leftTower.width * 0.5f, leftTower.y - roofHeight * 0.72f},
-            (Vector2){leftTower.x - radius * 0.006f, leftTower.y + radius * 0.01f},
-            (Vector2){leftTower.x + leftTower.width + radius * 0.006f, leftTower.y + radius * 0.01f},
-            roof);
-        DrawTriangleLines(
-            (Vector2){leftTower.x + leftTower.width * 0.5f, leftTower.y - roofHeight * 0.72f},
-            (Vector2){leftTower.x - radius * 0.006f, leftTower.y + radius * 0.01f},
-            (Vector2){leftTower.x + leftTower.width + radius * 0.006f, leftTower.y + radius * 0.01f},
-            outline);
-        DrawTriangle(
-            (Vector2){rightTower.x + rightTower.width * 0.5f, rightTower.y - roofHeight * 0.72f},
-            (Vector2){rightTower.x - radius * 0.006f, rightTower.y + radius * 0.01f},
-            (Vector2){rightTower.x + rightTower.width + radius * 0.006f, rightTower.y + radius * 0.01f},
-            roof);
-        DrawTriangleLines(
-            (Vector2){rightTower.x + rightTower.width * 0.5f, rightTower.y - roofHeight * 0.72f},
-            (Vector2){rightTower.x - radius * 0.006f, rightTower.y + radius * 0.01f},
-            (Vector2){rightTower.x + rightTower.width + radius * 0.006f, rightTower.y + radius * 0.01f},
-            outline);
-
-        DrawRectangle((int)(keep.x + keep.width * 0.38f), (int)(base.y + base.height * 0.38f), (int)(keep.width * 0.24f), (int)(base.height * 0.62f), Fade(outline, 0.60f));
-        return;
+        DrawRectangle(-14, -6, 28, 17, outline);
+        DrawRectangle(-13, -4, 26, 13, fill);
+        DrawRectangle(-6, -13, 12, 20, outline);
+        DrawRectangle(-5, -12, 10, 20, light);
+        DrawRectangle(2, -12, 3, 21, shade);
+        DrawTriangle((Vector2){0, -21}, (Vector2){-8, -9}, (Vector2){8, -9}, outline);
+        DrawTriangle((Vector2){0, -19}, (Vector2){-6, -10}, (Vector2){6, -10}, fill);
+        DrawRectangle(-2, -7, 3, 5, window);
+        for (int x = -14; x <= 6; x += 20)
+        {
+            DrawRectangle(x, -10, 8, 21, outline);
+            DrawRectangle(x + 1, -8, 6, 17, fill);
+            DrawRectangle(x + 5, -8, 2, 17, shade);
+            DrawRectangle(x + 1, -8, 6, 2, light);
+            DrawRectangle(x + 3, -4, 2, 5, window);
+            DrawRectangle(x, -12, 3, 3, outline);
+            DrawRectangle(x + 5, -12, 3, 3, outline);
+        }
     }
-
-    const float width = radius * 0.22f * popScale;
-    const float height = radius * 0.18f * popScale;
-    const float roofHeight = radius * 0.14f * popScale;
-    const Rectangle body = {
-        animatedCorner.x - width * 0.5f,
-        animatedCorner.y - height * 0.10f,
-        width,
-        height};
-
-    DrawRectangleRounded((Rectangle){body.x + radius * 0.01f, body.y + radius * 0.03f, body.width, body.height}, 0.12f, 6, shadow);
-    DrawRectangleRounded(body, 0.12f, 6, fill);
-    DrawRectangleLinesEx(body, 1.8f, outline);
-    DrawTriangle(
-        (Vector2){animatedCorner.x, body.y - roofHeight},
-        (Vector2){body.x - radius * 0.01f, body.y + radius * 0.02f},
-        (Vector2){body.x + body.width + radius * 0.01f, body.y + radius * 0.02f},
-        roof);
-    DrawTriangleLines(
-        (Vector2){animatedCorner.x, body.y - roofHeight},
-        (Vector2){body.x - radius * 0.01f, body.y + radius * 0.02f},
-        (Vector2){body.x + body.width + radius * 0.01f, body.y + radius * 0.02f},
-        outline);
+    else
+    {
+        DrawRectangle(-10, -3, 20, 14, outline);
+        DrawRectangle(-9, -2, 18, 11, fill);
+        DrawRectangle(5, -2, 4, 11, shade);
+        DrawRectangle(4, -11, 4, 10, outline);
+        DrawTriangle((Vector2){-2, -14}, (Vector2){-13, 0}, (Vector2){12, 0}, outline);
+        DrawTriangle((Vector2){-2, -12}, (Vector2){-10, -1}, (Vector2){9, -1}, light);
+        DrawTriangle((Vector2){-2, -12}, (Vector2){4, -1}, (Vector2){9, -1}, shade);
+        DrawRectangle(-7, 2, 3, 4, window);
+    }
+    DrawCircle(0, 5, 3, outline);
+    DrawRectangle(-3, 5, 6, 5, outline);
+    DrawRectangle(-2, 5, 3, 4, window);
+    rlPopMatrix();
 }
 
 void DrawPort(const struct PortVisual *port, Vector2 center, float radius)
@@ -1477,8 +1432,8 @@ static void DrawBeachWedge(Vector2 center, float radius, int sideIndex)
     const Color sand = (Color){224, 203, 149, 255};
     const Color sandDark = (Color){190, 164, 108, 255};
 
-    DrawTriangle(a, b, innerA, sand);
-    DrawTriangle(innerA, b, innerB, sand);
+    DrawTriangle(a, innerA, b, sand);
+    DrawTriangle(innerA, innerB, b, sand);
     DrawLineEx(a, b, 3.0f, Fade((Color){244, 230, 189, 255}, 0.75f));
     DrawLineEx(innerA, innerB, 2.0f, Fade(sandDark, 0.55f));
     DrawCircleV(LerpVec2(innerA, innerB, 0.33f), radius * 0.03f, Fade((Color){245, 236, 205, 255}, 0.45f));
@@ -1496,35 +1451,35 @@ static void DrawHarborMarker(const struct PortVisual *port, Vector2 center, floa
     const Vector2 inward = Vec2NormalizeSafe((Vector2){center.x - edgeMid.x, center.y - edgeMid.y});
     const Vector2 tangent = Vec2NormalizeSafe((Vector2){b.x - a.x, b.y - a.y});
     const Vector2 dockCenter = Vec2Add(edgeMid, Vec2Scale(inward, radius * 0.12f));
-    const Vector2 hutCenter = Vec2Add(edgeMid, Vec2Scale(inward, radius * 0.24f));
     const Vector2 dockA = Vec2Add(dockCenter, Vec2Scale(tangent, -radius * 0.22f));
     const Vector2 dockB = Vec2Add(dockCenter, Vec2Scale(tangent, radius * 0.22f));
 
-    DrawLineEx(dockA, dockB, 6.0f, (Color){115, 79, 46, 255});
-    DrawLineEx(Vec2Add(dockA, Vec2Scale(inward, -radius * 0.10f)), dockA, 4.5f, (Color){115, 79, 46, 255});
-    DrawLineEx(Vec2Add(dockB, Vec2Scale(inward, -radius * 0.10f)), dockB, 4.5f, (Color){115, 79, 46, 255});
-
-    DrawRectangleRounded(
-        (Rectangle){hutCenter.x - radius * 0.12f, hutCenter.y - radius * 0.07f, radius * 0.24f, radius * 0.14f},
-        0.18f, 6, (Color){164, 108, 65, 255});
-    DrawTriangle(
-        (Vector2){hutCenter.x - radius * 0.15f, hutCenter.y - radius * 0.02f},
-        (Vector2){hutCenter.x, hutCenter.y - radius * 0.17f},
-        (Vector2){hutCenter.x + radius * 0.15f, hutCenter.y - radius * 0.02f},
-        (Color){124, 71, 44, 255});
+    // Keep the boat upright and the pier aligned with the two harbor corners.
+    DrawLineEx(dockA, dockB, 5, (Color){111, 68, 42, 255});
+    DrawCircleV(dockA, 3, (Color){228, 166, 86, 255});
+    DrawCircleV(dockB, 3, (Color){228, 166, 86, 255});
 
     const char *label = PortLabel(port);
-    const int fontSize = (int)(radius * 0.21f);
+    const int fontSize = (int)(radius * 0.23f);
     const int textWidth = MeasureUiText(label, fontSize);
-    Vector2 textPos = Vec2Add(hutCenter, Vec2Scale(inward, radius * 0.18f));
-    Rectangle token = {
-        textPos.x - radius * 0.26f,
-        textPos.y - radius * 0.14f,
-        radius * 0.52f,
-        radius * 0.24f};
-    DrawRectangleRounded(token, 0.45f, 8, Fade((Color){244, 232, 202, 255}, 0.92f));
-    DrawRectangleLinesEx(token, 2.0f, Fade((Color){124, 91, 45, 255}, 0.86f));
-    DrawUiText(label, textPos.x - textWidth / 2.0f, token.y + token.height * 0.5f - fontSize * 0.5f, fontSize, (Color){44, 32, 25, 255});
+    const float width = fmaxf(radius * 0.62f, textWidth + 10);
+    const Rectangle token = {center.x - width / 2, center.y + radius * 0.11f, width, radius * 0.31f};
+    const Color hull = {87, 52, 33, 255};
+    const Color canvas = {255, 242, 205, 255};
+    rlPushMatrix();
+    rlTranslatef(center.x, center.y, 0);
+    rlScalef(radius / 68, radius / 68, 1);
+    DrawEllipse(0, 3, 21, 3, (Color){151, 221, 218, 255});
+    DrawLineEx((Vector2){0, -26}, (Vector2){0, 0}, 2, hull);
+    DrawTriangle((Vector2){-2, -24}, (Vector2){-16, -6}, (Vector2){-2, -6}, canvas);
+    DrawTriangle((Vector2){2, -20}, (Vector2){2, -6}, (Vector2){14, -6}, (Color){255, 200, 101, 255});
+    DrawTriangle((Vector2){0, -29}, (Vector2){0, -23}, (Vector2){11, -26}, (Color){202, 63, 47, 255});
+    DrawLineEx((Vector2){-18, -3}, (Vector2){18, -3}, 4, hull);
+    DrawRectangleRounded((Rectangle){-15, -4, 30, 7}, 0.9f, 6, hull);
+    rlPopMatrix();
+    DrawRectangleRounded(token, 0.45f, 8, canvas);
+    DrawRectangleRoundedLinesEx(token, 0.45f, 8, 1.5f, hull);
+    DrawUiText(label, center.x - textWidth / 2.0f, token.y + (token.height - fontSize) / 2, fontSize, hull);
 }
 
 static int FindPortSideIndex(const struct PortVisual *port)
@@ -1896,8 +1851,8 @@ void DrawNumberToken(int number, Vector2 center, float radius)
 {
     const float tokenRadius = radius * 0.28f;
     const bool isHot = number == 6 || number == 8;
-    const Color fill = (Color){244, 232, 202, 140};
-    const Color edge = (Color){124, 91, 45, 165};
+    const Color fill = (Color){255, 243, 211, 255};
+    const Color edge = (Color){124, 83, 44, 215};
     const Color textColor = isHot ? (Color){191, 40, 37, 255} : (Color){36, 27, 22, 255};
     const int fontSize = (int)(radius * 0.34f);
     char label[3];
@@ -1909,12 +1864,12 @@ void DrawNumberToken(int number, Vector2 center, float radius)
 
     const Vector2 tokenCenter = {center.x, center.y + radius * 0.04f};
     const Vector2 textSize = MeasureTextEx(RendererGetUiFont(), label, (float)fontSize, UI_FONT_SPACING(fontSize));
-    DrawUiText(label, tokenCenter.x - textSize.x * 0.5f, tokenCenter.y - textSize.y * 0.5f - radius * 0.01f, fontSize, textColor);
+    DrawUiText(label, tokenCenter.x - textSize.x * 0.5f, tokenCenter.y - textSize.y * 0.5f - radius * 0.04f, fontSize, textColor);
 
     int pips = 6 - abs(7 - number);
     if (pips > 0)
     {
-        DrawPipRow((Vector2){center.x, center.y + radius * 0.24f}, pips, radius * 0.07f, radius * 0.022f, textColor);
+        DrawPipRow((Vector2){center.x, center.y + radius * 0.22f}, pips, radius * 0.07f, radius * 0.022f, textColor);
     }
 }
 
@@ -1930,45 +1885,30 @@ static void DrawPipRow(Vector2 center, int pipCount, float spacing, float dotRad
 
 void DrawThief(Vector2 center, float radius)
 {
-    const Vector2 body = {center.x + radius * 0.32f, center.y - radius * 0.18f};
-    const Color cloak = (Color){32, 28, 40, 255};
-    const Color shadow = Fade(BLACK, 0.40f);
-    const Color glow = (Color){80, 40, 30, 255};
-
-    // Glowing aura effect
-    DrawCircleV(body, radius * 0.32f, Fade(glow, 0.20f));
-    DrawCircleV(body, radius * 0.28f, Fade(glow, 0.12f));
-    
-    // Shadow
-    DrawEllipse((int)body.x, (int)(body.y + radius * 0.18f), radius * 0.14f, radius * 0.20f, shadow);
-    
-    // Head
-    DrawCircleV((Vector2){body.x, body.y - radius * 0.12f}, radius * 0.10f, (Color){226, 210, 182, 255});
-    
-    // Cloak/body
-    DrawTriangle(
-        (Vector2){body.x, body.y - radius * 0.28f},
-        (Vector2){body.x - radius * 0.20f, body.y + radius * 0.20f},
-        (Vector2){body.x + radius * 0.20f, body.y + radius * 0.20f},
-        cloak);
-    
-    // Legs
-    DrawRectangleRounded(
-        (Rectangle){body.x - radius * 0.08f, body.y + radius * 0.12f, radius * 0.16f, radius * 0.20f},
-        0.35f, 8, cloak);
-    
-    // Sword/staff - more prominent
-    DrawLineEx(
-        (Vector2){body.x + radius * 0.12f, body.y - radius * 0.08f},
-        (Vector2){body.x + radius * 0.28f, body.y + radius * 0.28f},
-        5.0f,
-        (Color){80, 50, 30, 255});
-    
-    DrawLineEx(
-        (Vector2){body.x + radius * 0.12f, body.y - radius * 0.08f},
-        (Vector2){body.x + radius * 0.26f, body.y + radius * 0.26f},
-        2.5f,
-        (Color){180, 120, 60, 255});
+    const Color cloak = {46, 37, 63, 255};
+    const Color lining = {89, 73, 111, 255};
+    const Color face = {23, 19, 36, 255};
+    const Color gold = {255, 207, 87, 255};
+    const Color scarf = {201, 60, 44, 255};
+    // Keep the hood beside the token, clear of the number and probability dots.
+    rlPushMatrix();
+    rlTranslatef(center.x + radius * 0.48f, center.y - radius * 0.10f, 0);
+    rlScalef(radius / 68, radius / 68, 1);
+    DrawEllipse(0, 17, 15, 5, Fade(BLACK, 0.32f));
+    DrawRectangleRounded((Rectangle){-10, 11, 8, 8}, 0.5f, 6, face);
+    DrawRectangleRounded((Rectangle){2, 11, 8, 8}, 0.5f, 6, face);
+    DrawTriangle((Vector2){0, -13}, (Vector2){-15, 15}, (Vector2){15, 15}, cloak);
+    DrawTriangle((Vector2){0, -10}, (Vector2){-13, 14}, (Vector2){-6, 14}, lining);
+    DrawCircle(0, -7, 13, cloak);
+    DrawTriangle((Vector2){-3, -23}, (Vector2){-12, -9}, (Vector2){12, -9}, cloak);
+    DrawEllipse(-1, -6, 10, 8, lining);
+    DrawEllipse(-1, -5, 9, 7, face);
+    DrawCircle(-5, -5, 1.7f, gold);
+    DrawCircle(2, -5, 1.7f, gold);
+    DrawTriangle((Vector2){6, 0}, (Vector2){9, 7}, (Vector2){20, 4}, scarf);
+    DrawRectangleRounded((Rectangle){-10, 0, 20, 5}, 0.8f, 8, scarf);
+    DrawCircle(3, 3, 2, gold);
+    rlPopMatrix();
 }
 
 void DrawTileHighlightBorder(Vector2 center, float radius, Color glowColor, Color borderColor, float intensity)

@@ -6,11 +6,6 @@
 
 #define HEX_CORNERS 6
 
-static void BuildHexPoints(Vector2 center, float radius, Vector2 points[HEX_CORNERS]);
-static float HexHalfWidthAtYOffset(float radius, float yOffset);
-static Color TileBaseColor(enum TileType type);
-static Color TileAccentColor(enum TileType type);
-
 static void BuildHexPoints(Vector2 center, float radius, Vector2 points[HEX_CORNERS])
 {
     for (int i = 0; i < HEX_CORNERS; i++)
@@ -22,159 +17,237 @@ static void BuildHexPoints(Vector2 center, float radius, Vector2 points[HEX_CORN
     }
 }
 
-Texture2D BuildTerrainTexture(enum TileType type, int width, int height)
+// Artwork uses a 360 x 416 point-up hex. Keep the centre clear for the number token.
+static Color Ink(unsigned int rgb)
 {
-    Image image = GenImageColor(width, height, TileBaseColor(type));
-    const Color accent = TileAccentColor(type);
-    const Color lowlight = ColorBrightness(accent, -0.22f);
-    const Color highlight = ColorBrightness(accent, 0.24f);
+    return GetColor((rgb << 8) | 255u);
+}
 
+static void Facet(Image *canvas, int x, int y, int a, int b, int c, int d, unsigned int rgb)
+{
+    ImageDrawTriangle(canvas, (Vector2){x, y}, (Vector2){a, b}, (Vector2){c, d}, Ink(rgb));
+}
+
+static void Ridge(Image *canvas, int level, int relief, float phase, unsigned int rgb)
+{
+    for (int x = 0; x < canvas->width; x++)
+    {
+        int y = level + (int)(relief * sinf(0.014f * x + phase));
+        ImageDrawRectangle(canvas, x, y, 1, canvas->height - y, Ink(rgb));
+    }
+}
+
+static void Pine(Image *canvas, int x, int y, int height, unsigned int light, unsigned int dark)
+{
+    ImageDrawRectangle(canvas, x - 4, y - height / 3, 8, height / 3, Ink(0x46392e));
+    for (int i = 3; i >= 1; --i)
+    {
+        int tip = y - height + (i - 1) * height / 5;
+        int base = tip + height / 2;
+        int spread = height * (4 + i) / 25;
+        Facet(canvas, x, tip, x - spread, base, x + spread, base, light);
+        Facet(canvas, x, tip, x - spread / 5, base, x + spread, base, dark);
+    }
+}
+
+static void DrawWheatFields(Image *canvas)
+{
+    Ridge(canvas, 128, 24, 1, 0xc98a30);
+    Ridge(canvas, 166, 29, 4, 0xffc343);
+    for (int x = -480; x < 820; x += 90)
+    {
+        Facet(canvas, 150, 162, x, 416, x + 36, 416, 0xd48623);
+    }
+    // A whitewashed mill with four broad sails.
+    Facet(canvas, 110, 30, 75, 171, 146, 171, 0xfff1c5);
+    Facet(canvas, 110, 30, 113, 171, 146, 171, 0xe7b575);
+    Facet(canvas, 110, 59, 75, 108, 146, 108, 0x984425);
+    ImageDrawRectangle(canvas, 98, 141, 13, 30, Ink(0x693c29));
+    for (int i = 0; i < 4; ++i)
+    {
+        float angle = 0.6f + i * PI / 2;
+        int dx = (int)(cosf(angle) * 62), dy = (int)(sinf(angle) * 62);
+        ImageDrawLineEx(canvas, (Vector2){110, 105}, (Vector2){110 + dx, 105 + dy}, 6, Ink(0x683923));
+        Facet(canvas, 110, 105, 110 + dx, 105 + dy, 110 + dx - dy / 4, 105 + dy + dx / 4, 0x693921);
+    }
+    ImageDrawCircle(canvas, 110, 105, 9, Ink(0xffedb5));
+    Ridge(canvas, 281, 33, 5, 0xb7661c);
+    for (int i = 0; i < 13; ++i)
+    {
+        int x = 12 + i * 28, y = 266 + (i * 37) % 66;
+        ImageDrawLineEx(canvas, (Vector2){x + 10, y + 100}, (Vector2){x, y}, 5, Ink(0xffcc48));
+        for (int j = 0; j < 4; ++j)
+        {
+            int side = j % 2 ? 1 : -1;
+            Facet(canvas, x + j, y + j * 13 + 19, x + j, y + j * 13, x + side * 16, y + j * 13 - 9, 0xffe98a);
+        }
+    }
+}
+
+static void Sheep(Image *canvas, int x, int y, int facing)
+{
+    for (int i = -1; i <= 1; i += 2)
+        ImageDrawRectangle(canvas, x + i * 17 - 4, y + 8, 8, 24, Ink(0x393638));
+    ImageDrawCircle(canvas, x, y + 4, 24, Ink(0xdacdb0));
+    for (int i = -1; i <= 1; ++i)
+        ImageDrawCircle(canvas, x + i * 17, y - (i ? 0 : 11), 18, Ink(0xfffcec));
+    int head = x + facing * 28;
+    ImageDrawCircle(canvas, head, y, 15, Ink(0x333038));
+    ImageDrawCircle(canvas, head + facing * 13, y - 10, 7, Ink(0x333038));
+    ImageDrawCircle(canvas, head + facing * 4, y - 3, 3, WHITE);
+}
+
+static void DrawPasture(Image *canvas)
+{
+    Ridge(canvas, 102, 27, 0, 0x779c50);
+    Ridge(canvas, 144, 30, 4, 0xbad954);
+    Ridge(canvas, 214, 39, 1, 0x72ac41);
+    Ridge(canvas, 283, 32, 4, 0x468942);
+    for (int i = 0; i < 54; ++i)
+    {
+        int x = (i * 109) % 360, y = 161 + (i * 71) % 220;
+        Facet(canvas, x, y, x - 7, y - 15, x + 4, y - 3, 0xa2cf52);
+        if (i % 3 == 0) ImageDrawCircle(canvas, x + 7, y - 7, 5, Ink(0xffe97a));
+    }
+    Sheep(canvas, 91, 157, 1);
+    Sheep(canvas, 272, 245, -1);
+    Sheep(canvas, 136, 310, 1);
+}
+
+static void DrawClayPit(Image *canvas)
+{
+    Ridge(canvas, 122, 18, 1, 0xd57247);
+    for (int i = 0; i < 5; ++i)
+    {
+        int x = i * 82 - 25, y = 79 + (i * 37) % 56;
+        ImageDrawRectangle(canvas, x, y, 88, 160, Ink(0xa04531));
+        ImageDrawRectangle(canvas, x, y, 56, 160, Ink(0xda6742));
+        ImageDrawRectangle(canvas, x, y, 88, 13, Ink(0xffb16e));
+    }
+    Ridge(canvas, 204, 19, 3, 0xf58d50);
+    Ridge(canvas, 249, 19, 6, 0xb65436);
+    Ridge(canvas, 291, 17, 3, 0x80362c);
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int i = 0; i < 4 - row; ++i)
+        {
+            int x = 36 + i * 70 + row * 35, y = 309 - row * 33;
+            ImageDrawRectangle(canvas, x, y, 66, 30, Ink(0xb54128));
+            ImageDrawRectangle(canvas, x, y, 48, 30, Ink(0xed7142));
+            ImageDrawRectangle(canvas, x, y, 66, 8, Ink(0xffbc79));
+        }
+    }
+}
+
+static void DrawPineValley(Image *canvas)
+{
+    Ridge(canvas, 98, 32, 4, 0x549380);
+    Ridge(canvas, 146, 31, 1, 0x216659);
+    Ridge(canvas, 239, 42, 4, 0x428e51);
+    for (int i = 0; i < 9; ++i)
+        Pine(canvas, 12 + i * 43, 161 + (i * 17) % 47, 105 + (i * 31) % 62, 0x388556, 0x195348);
+    for (int y = 198; y < 416; ++y)
+    {
+        int x = 164 + (int)(50 * sinf(y * 0.029f)), width = (y - 180) / 5;
+        ImageDrawRectangle(canvas, x - width, y, width * 2, 1, Ink(0x77c8b7));
+        ImageDrawRectangle(canvas, x - width, y, 6, 1, Ink(0xc3e6ba));
+    }
+    Pine(canvas, 52, 293, 206, 0x72b455, 0x185c42);
+    Pine(canvas, 303, 289, 179, 0x86b752, 0x1d6547);
+    Pine(canvas, 246, 366, 149, 0x2d7647, 0x113d35);
+    Pine(canvas, 91, 359, 166, 0x2d7647, 0x113d35);
+}
+
+static void Peak(Image *canvas, int x, int y, int height)
+{
+    int w = height * 3 / 4, snow = height / 3;
+    Facet(canvas, x, y, x - w, y + height, x + w, y + height, 0x869bb6);
+    Facet(canvas, x, y, x - w / 6, y + height, x + w, y + height, 0x414769);
+    Facet(canvas, x, y, x - w / 3, y + snow, x + w / 3, y + snow, 0xfffbef);
+    Facet(canvas, x, y, x - w / 15, y + snow, x + w / 3, y + snow, 0xc5deed);
+    Facet(canvas, x - w / 4, y + snow - 2, x - w / 7, y + snow * 3 / 2, x, y + snow - 2, 0xfffbef);
+    Facet(canvas, x, y + snow - 2, x + w / 5, y + snow * 4 / 3, x + w / 4, y + snow - 2, 0xc5deed);
+}
+
+static void DrawDunes(Image *canvas)
+{
+    ImageDrawCircle(canvas, 219, 92, 48, Ink(0xfff8d2));
+    for (int i = 0; i < 4; ++i)
+    {
+        Ridge(canvas, 144 + i * 60, 33, i * 3, 0xffedaa);
+        Ridge(canvas, 153 + i * 60, 33, i * 3, i % 2 ? 0xd59656 : 0xe9b86c);
+    }
+    for (int i = 0; i < 2; ++i)
+    {
+        int x = 92 + i * 53, y = 178 + i * 50;
+        Facet(canvas, x, y, 97 + i * 23, 300, 112 + i * 23, 300, 0x754632);
+        Facet(canvas, x, y, x - 18, y - 48, x + 9, y - 34, 0x395b3b);
+        for (int j = -2; j <= 2; ++j)
+        {
+            if (j == 0) continue;
+            int dx = j * 32;
+            Facet(canvas, x, y + 6, x + dx / 2, y - 53 + j * j * 8, x + dx, y - 56 + j * j * 19, 0x527043);
+        }
+    }
+    Ridge(canvas, 303, 14, 3, 0xffdc90);
+}
+
+Texture2D BuildTerrainTexture(enum TileType type)
+{
+    static const unsigned int sky[] = {0xffe399, 0xd8ea9c, 0xffc28d, 0x9bd5bb, 0xb6d5e9, 0xffd184};
+    Image canvas = GenImageColor(360, 416, Ink(sky[type]));
+    if (type != TILE_DESERT && type != TILE_FOREST)
+    {
+        int x = type == TILE_MOUNTAIN ? 93 : 219;
+        ImageDrawCircle(&canvas, x, 71, 20, Ink(0xfff9df));
+        ImageDrawCircle(&canvas, x - 19, 76, 13, Ink(0xfff9df));
+        ImageDrawCircle(&canvas, x + 20, 77, 12, Ink(0xfff9df));
+        ImageDrawRectangle(&canvas, x - 20, 74, 40, 16, Ink(0xfff9df));
+    }
     switch (type)
     {
-    case TILE_FARMLAND:
-        for (int y = 0; y < height; y += 20)
-        {
-            ImageDrawLineEx(&image, (Vector2){0.0f, (float)y}, (Vector2){(float)width, (float)(y + 16)}, 12, Fade((Color){188, 150, 41, 255}, 0.42f));
-        }
-        for (int y = 12; y < height; y += 26)
-        {
-            for (int x = 10 + ((y / 26) % 2) * 10; x < width; x += 18)
-            {
-                ImageDrawLineEx(&image, (Vector2){(float)x, (float)(y + 10)}, (Vector2){(float)(x - 1), (float)(y - 7)}, 2, Fade((Color){130, 101, 20, 255}, 0.72f));
-                ImageDrawLineEx(&image, (Vector2){(float)x, (float)(y - 4)}, (Vector2){(float)(x - 5), (float)(y - 9)}, 2, Fade(highlight, 0.88f));
-                ImageDrawLineEx(&image, (Vector2){(float)x, (float)(y - 1)}, (Vector2){(float)(x + 5), (float)(y - 6)}, 2, Fade(highlight, 0.88f));
-                ImageDrawLineEx(&image, (Vector2){(float)x, (float)(y + 2)}, (Vector2){(float)(x - 5), (float)(y - 3)}, 2, Fade(highlight, 0.82f));
-                ImageDrawLineEx(&image, (Vector2){(float)x, (float)(y + 5)}, (Vector2){(float)(x + 5), (float)(y + 0)}, 2, Fade(highlight, 0.82f));
-            }
-        }
-        break;
-    case TILE_SHEEPMEADOW:
-        for (int y = 0; y < height; y += 42)
-        {
-            ImageDrawCircle(&image, width / 4, y + 28, 48, Fade((Color){89, 152, 57, 255}, 0.40f));
-            ImageDrawCircle(&image, (width * 3) / 4, y + 34, 60, Fade((Color){97, 166, 64, 255}, 0.36f));
-        }
-        for (int y = 18; y < height; y += 46)
-        {
-            for (int x = 18 + ((y / 46) % 2) * 22; x < width; x += 62)
-            {
-                ImageDrawCircle(&image, x, y, 10, Fade(RAYWHITE, 0.98f));
-                ImageDrawCircle(&image, x - 8, y + 4, 8, Fade(RAYWHITE, 0.96f));
-                ImageDrawCircle(&image, x + 8, y + 4, 8, Fade(RAYWHITE, 0.96f));
-                ImageDrawCircle(&image, x + 13, y + 2, 4, Fade((Color){64, 54, 44, 255}, 0.92f));
-                ImageDrawLineEx(&image, (Vector2){(float)(x - 5), (float)(y + 10)}, (Vector2){(float)(x - 7), (float)(y + 16)}, 2, Fade((Color){64, 54, 44, 255}, 0.72f));
-                ImageDrawLineEx(&image, (Vector2){(float)(x + 4), (float)(y + 10)}, (Vector2){(float)(x + 2), (float)(y + 16)}, 2, Fade((Color){64, 54, 44, 255}, 0.72f));
-            }
-        }
-        break;
-    case TILE_MINE:
-        for (int y = 24; y < height + 24; y += 56)
-        {
-            for (int x = -8; x < width + 28; x += 58)
-            {
-                Vector2 a = {(float)x, (float)(y + 22)};
-                Vector2 b = {(float)(x + 18), (float)(y - 14)};
-                Vector2 c = {(float)(x + 38), (float)(y + 22)};
-                Vector2 d = {(float)(x + 18), (float)(y + 40)};
-                ImageDrawTriangle(&image, a, b, c, Fade(accent, 0.80f));
-                ImageDrawTriangle(&image, a, c, d, Fade(lowlight, 0.95f));
-                ImageDrawTriangle(&image, b, (Vector2){(float)(x + 10), (float)(y + 2)}, (Vector2){(float)(x + 24), (float)(y + 2)}, Fade(RAYWHITE, 0.75f));
-                ImageDrawLineEx(&image, (Vector2){(float)(x + 6), (float)(y + 24)}, (Vector2){(float)(x + 32), (float)(y + 24)}, 3, Fade((Color){111, 67, 36, 255}, 0.50f));
-            }
-        }
-        break;
-    case TILE_FOREST:
-        for (int y = 18; y < height + 22; y += 40)
-        {
-            for (int x = 16 + ((y / 40) % 2) * 16; x < width + 16; x += 46)
-            {
-                ImageDrawCircle(&image, x, y, 14, Fade((Color){33, 96, 45, 255}, 0.96f));
-                ImageDrawCircle(&image, x - 10, y + 6, 11, Fade(accent, 0.92f));
-                ImageDrawCircle(&image, x + 10, y + 8, 10, Fade(highlight, 0.58f));
-                ImageDrawLineEx(&image, (Vector2){(float)x, (float)(y + 13)}, (Vector2){(float)x, (float)(y + 26)}, 4, Fade((Color){96, 63, 33, 255}, 0.88f));
-            }
-        }
-        break;
+    case TILE_FARMLAND: DrawWheatFields(&canvas); break;
+    case TILE_SHEEPMEADOW: DrawPasture(&canvas); break;
+    case TILE_MINE: DrawClayPit(&canvas); break;
+    case TILE_FOREST: DrawPineValley(&canvas); break;
     case TILE_MOUNTAIN:
-        for (int y = 24; y < height + 26; y += 58)
-        {
-            for (int x = 10; x < width + 40; x += 64)
-            {
-                Vector2 top = {(float)(x + 20), (float)(y - 22)};
-                Vector2 left = {(float)x, (float)(y + 24)};
-                Vector2 right = {(float)(x + 40), (float)(y + 24)};
-                ImageDrawTriangle(&image, top, left, right, Fade(accent, 0.95f));
-                ImageDrawTriangle(&image, top, (Vector2){(float)(x + 20), (float)(y + 24)}, right, Fade(lowlight, 0.95f));
-                ImageDrawTriangle(&image, top, (Vector2){(float)(x + 9), (float)(y + 3)}, (Vector2){(float)(x + 26), (float)(y + 3)}, Fade(RAYWHITE, 0.85f));
-            }
-        }
+        Peak(&canvas, 55, 116, 189);
+        Peak(&canvas, 187, 38, 267);
+        Peak(&canvas, 301, 112, 193);
+        Ridge(&canvas, 281, 26, 4, 0x586683);
+        Ridge(&canvas, 330, 29, 1, 0x364058);
         break;
-    case TILE_DESERT:
-        for (int y = 0; y < height; y += 38)
-        {
-            for (int x = -20; x < width + 20; x += 56)
-            {
-                const int offsetX = x + ((y / 38) % 2) * 12;
-                ImageDrawCircle(&image, offsetX, y + 10, 10, Fade(accent, 0.42f));
-                ImageDrawCircle(&image, offsetX + 12, y + 8, 8, Fade(accent, 0.36f));
-                ImageDrawCircle(&image, offsetX + 23, y + 10, 7, Fade(accent, 0.32f));
-                ImageDrawLineEx(&image, (Vector2){(float)x, (float)(y + 18)}, (Vector2){(float)(x + 36), (float)(y + 8)}, 3, Fade(highlight, 0.28f));
-            }
-        }
-        break;
+    case TILE_DESERT: DrawDunes(&canvas); break;
     }
-
-    Texture2D texture = LoadTextureFromImage(image);
-    UnloadImage(image);
+    Texture2D texture = LoadTextureFromImage(canvas);
+    UnloadImage(canvas);
+    GenTextureMipmaps(&texture);
+    SetTextureFilter(texture, TEXTURE_FILTER_TRILINEAR);
     return texture;
 }
 
 Texture2D BuildOceanTexture(int width, int height)
 {
-    Image image = GenImageColor(width, height, (Color){66, 152, 205, 255});
-
-    for (int y = 0; y < height; y += 22)
+    Image sea = GenImageColor(width, height, Ink(0x398fb1));
+    for (int i = 0; i < 6; ++i)
     {
-        Color band = (y / 22) % 2 == 0 ? Fade((Color){41, 121, 180, 255}, 0.24f) : Fade((Color){103, 185, 224, 255}, 0.18f);
-        ImageDrawLineEx(&image, (Vector2){0.0f, (float)y}, (Vector2){(float)width, (float)(y + 12)}, 12, band);
+        Ridge(&sea, i * height / 6, 14, i * 0.8f, i % 2 ? 0x369bb3 : 0x3093af);
     }
-
-    for (int y = 20; y < height; y += 28)
+    for (int i = 0; i < 17; ++i)
     {
-        for (int x = -40; x < width + 40; x += 58)
-        {
-            ImageDrawLineEx(&image, (Vector2){(float)x, (float)y}, (Vector2){(float)(x + 22), (float)(y - 6)}, 4, Fade((Color){221, 245, 255, 255}, 0.58f));
-            ImageDrawLineEx(&image, (Vector2){(float)(x + 18), (float)(y + 6)}, (Vector2){(float)(x + 42), (float)(y + 1)}, 3, Fade((Color){27, 102, 160, 255}, 0.42f));
-            ImageDrawLineEx(&image, (Vector2){(float)(x + 32), (float)(y + 11)}, (Vector2){(float)(x + 54), (float)(y + 6)}, 3, Fade((Color){233, 250, 255, 255}, 0.34f));
-        }
+        int x = (i * 97 + 41) % width, y = (i * 59 + 19) % height;
+        Color foam = Ink(i % 3 ? 0x69becc : 0xa2e1de);
+        ImageDrawLineEx(&sea, (Vector2){x, y}, (Vector2){x + 14, y - 6}, 4, foam);
+        ImageDrawLineEx(&sea, (Vector2){x + 14, y - 6}, (Vector2){x + 32, y}, 4, foam);
     }
-
-    for (int y = 14; y < height; y += 52)
-    {
-        for (int x = 8 + ((y / 52) % 2) * 24; x < width; x += 96)
-        {
-            ImageDrawCircle(&image, x, y, 22, Fade((Color){130, 205, 233, 255}, 0.12f));
-            ImageDrawCircle(&image, x + 12, y + 6, 12, Fade((Color){223, 247, 255, 255}, 0.16f));
-        }
-    }
-
-    for (int y = 24; y < height; y += 62)
-    {
-        for (int x = -10 + ((y / 62) % 2) * 30; x < width + 20; x += 88)
-        {
-            ImageDrawLineEx(&image, (Vector2){(float)x, (float)y}, (Vector2){(float)(x + 12), (float)(y - 10)}, 2, Fade((Color){235, 249, 255, 255}, 0.42f));
-            ImageDrawLineEx(&image, (Vector2){(float)(x + 12), (float)(y - 10)}, (Vector2){(float)(x + 24), (float)(y - 2)}, 2, Fade((Color){235, 249, 255, 255}, 0.42f));
-            ImageDrawLineEx(&image, (Vector2){(float)(x + 34), (float)(y + 8)}, (Vector2){(float)(x + 48), (float)(y - 4)}, 2, Fade((Color){220, 243, 255, 255}, 0.30f));
-            ImageDrawLineEx(&image, (Vector2){(float)(x + 48), (float)(y - 4)}, (Vector2){(float)(x + 62), (float)(y + 6)}, 2, Fade((Color){220, 243, 255, 255}, 0.30f));
-        }
-    }
-
-    Texture2D texture = LoadTextureFromImage(image);
-    UnloadImage(image);
+    Texture2D texture = LoadTextureFromImage(sea);
+    UnloadImage(sea);
+    GenTextureMipmaps(&texture);
+    SetTextureFilter(texture, TEXTURE_FILTER_TRILINEAR);
     return texture;
 }
 
-void DrawTexturedHex(Texture2D texture, Vector2 center, float radius, Color tint)
+void DrawTexturedHex(Texture2D texture, Vector2 center, float radius, bool mirror)
 {
     Vector2 corners[HEX_CORNERS];
     BuildHexPoints(center, radius, corners);
@@ -198,17 +271,18 @@ void DrawTexturedHex(Texture2D texture, Vector2 center, float radius, Color tint
     const float width = maxX - minX;
     const float height = maxY - minY;
 
-    rlSetTexture(texture.id);
     rlBegin(RL_TRIANGLES);
-    rlColor4ub(tint.r, tint.g, tint.b, tint.a);
+    rlSetTexture(texture.id);
+    rlColor4ub(255, 255, 255, 255);
 
     const float centerU = (center.x - minX) / width;
     const float centerV = (center.y - minY) / height;
 
     for (int i = 0; i < HEX_CORNERS; i++)
     {
-        const Vector2 a = corners[i];
-        const Vector2 b = corners[(i + 1) % HEX_CORNERS];
+        // Raylib culls clockwise screen-space triangles.
+        const Vector2 a = corners[(i + 1) % HEX_CORNERS];
+        const Vector2 b = corners[i];
         const float au = (a.x - minX) / width;
         const float av = (a.y - minY) / height;
         const float bu = (b.x - minX) / width;
@@ -216,312 +290,12 @@ void DrawTexturedHex(Texture2D texture, Vector2 center, float radius, Color tint
 
         rlTexCoord2f(centerU, centerV);
         rlVertex2f(center.x, center.y);
-        rlTexCoord2f(au, av);
+        rlTexCoord2f(mirror ? 1 - au : au, av);
         rlVertex2f(a.x, a.y);
-        rlTexCoord2f(bu, bv);
+        rlTexCoord2f(mirror ? 1 - bu : bu, bv);
         rlVertex2f(b.x, b.y);
     }
 
     rlEnd();
     rlSetTexture(0);
-}
-
-void DrawTileBaseBackground(enum TileType type, Vector2 center, float radius)
-{
-    DrawPoly(center, HEX_CORNERS, radius, -30.0f, ColorBrightness(TileBaseColor(type), -0.1f));
-}
-
-void DrawTileBackdrop(enum TileType type, Vector2 center, float radius)
-{
-    Color shade = Fade(ColorBrightness(TileAccentColor(type), 0.15f), 0.24f);
-    DrawCircleGradient((int)center.x, (int)center.y, radius, Fade(shade, 0.55f), BLANK);
-}
-
-void DrawTilePattern(enum TileType type, Vector2 center, float radius)
-{
-    Color shade = Fade(ColorBrightness(TileAccentColor(type), -0.18f), 0.22f);
-
-    switch (type)
-    {
-    case TILE_FOREST:
-        for (int i = -1; i <= 1; i++)
-        {
-            DrawTriangle(
-                (Vector2){center.x + i * radius * 0.32f, center.y - radius * 0.24f},
-                (Vector2){center.x + i * radius * 0.18f - radius * 0.12f, center.y + radius * 0.14f},
-                (Vector2){center.x + i * radius * 0.18f + radius * 0.12f, center.y + radius * 0.14f},
-                shade);
-        }
-        break;
-    case TILE_MOUNTAIN:
-        DrawTriangle(
-            (Vector2){center.x - radius * 0.34f, center.y + radius * 0.18f},
-            (Vector2){center.x - radius * 0.02f, center.y - radius * 0.32f},
-            (Vector2){center.x + radius * 0.24f, center.y + radius * 0.18f},
-            shade);
-        DrawTriangle(
-            (Vector2){center.x - radius * 0.04f, center.y + radius * 0.18f},
-            (Vector2){center.x + radius * 0.26f, center.y - radius * 0.20f},
-            (Vector2){center.x + radius * 0.42f, center.y + radius * 0.18f},
-            Fade(shade, 0.85f));
-        break;
-    case TILE_DESERT:
-        DrawEllipse((int)center.x, (int)(center.y + radius * 0.12f), radius * 0.42f, radius * 0.16f, shade);
-        break;
-    default:
-        DrawRing(center, radius * 0.28f, radius * 0.46f, 0.0f, 360.0f, 48, Fade(shade, 0.25f));
-        break;
-    }
-}
-
-void DrawTileIllustration(enum TileType type, Vector2 center, float radius)
-{
-    switch (type)
-    {
-    case TILE_FARMLAND:
-    {
-        const Color furrowDark = Fade((Color){158, 121, 34, 255}, 0.88f);
-        const Color furrowLight = Fade((Color){220, 184, 77, 255}, 0.92f);
-        const Color stalk = (Color){133, 98, 24, 255};
-        const Color grain = (Color){245, 214, 110, 255};
-        const float bandStep = radius * 0.10f;
-        const float bandThickness = radius * 0.145f;
-
-        for (int band = -7; band <= 7; band++)
-        {
-            float y = center.y + band * bandStep;
-            float yOffset = y - center.y;
-            float halfSpan = HexHalfWidthAtYOffset(radius * 0.96f, yOffset) * 0.98f;
-            DrawLineEx(
-                (Vector2){center.x - halfSpan, y + radius * 0.12f},
-                (Vector2){center.x + halfSpan, y - radius * 0.12f},
-                bandThickness,
-                (band % 2 == 0) ? furrowLight : furrowDark);
-            DrawLineEx(
-                (Vector2){center.x - halfSpan * 0.97f, y + radius * 0.05f},
-                (Vector2){center.x + halfSpan * 0.97f, y - radius * 0.22f},
-                2.0f,
-                Fade((Color){255, 235, 153, 255}, 0.45f));
-        }
-
-        for (int row = 0; row < 8; row++)
-        {
-            float y = center.y - radius * 0.70f + row * radius * 0.20f;
-            float yOffset = y - center.y;
-            float rowSpan = HexHalfWidthAtYOffset(radius * 0.94f, yOffset) * 0.92f;
-            int stalkCount = fabsf(yOffset) > radius * 0.48f ? 6 : (fabsf(yOffset) > radius * 0.30f ? 8 : 11);
-            for (int i = 0; i < stalkCount; i++)
-            {
-                float t = stalkCount == 1 ? 0.5f : (float)i / (float)(stalkCount - 1);
-                float x = center.x - rowSpan + t * rowSpan * 2.0f + ((row % 2 == 0) ? 0.0f : radius * 0.035f);
-                DrawLineEx((Vector2){x, y + radius * 0.15f}, (Vector2){x + radius * 0.01f, y - radius * 0.14f}, 3.0f, stalk);
-                DrawLineEx((Vector2){x + radius * 0.01f, y - radius * 0.07f}, (Vector2){x - radius * 0.09f, y - radius * 0.16f}, 3.0f, grain);
-                DrawLineEx((Vector2){x + radius * 0.02f, y - radius * 0.04f}, (Vector2){x + radius * 0.09f, y - radius * 0.13f}, 3.0f, grain);
-                DrawLineEx((Vector2){x + radius * 0.01f, y + radius * 0.02f}, (Vector2){x - radius * 0.08f, y - radius * 0.06f}, 2.0f, Fade(grain, 0.92f));
-                DrawLineEx((Vector2){x + radius * 0.02f, y + radius * 0.05f}, (Vector2){x + radius * 0.08f, y - radius * 0.03f}, 2.0f, Fade(grain, 0.92f));
-            }
-        }
-    }
-    break;
-    case TILE_SHEEPMEADOW:
-    {
-        for (int band = -4; band <= 4; band++)
-        {
-            float y = center.y + band * radius * 0.15f;
-            float halfSpan = HexHalfWidthAtYOffset(radius * 0.95f, y - center.y) * 0.98f;
-            Color grass = (band % 2 == 0) ? Fade((Color){116, 181, 83, 255}, 0.72f) : Fade((Color){92, 160, 67, 255}, 0.70f);
-            DrawLineEx((Vector2){center.x - halfSpan, y + radius * 0.10f}, (Vector2){center.x + halfSpan, y - radius * 0.08f}, radius * 0.18f, grass);
-        }
-        for (int row = 0; row < 7; row++)
-        {
-            float y = center.y - radius * 0.58f + row * radius * 0.18f;
-            float rowSpan = HexHalfWidthAtYOffset(radius * 0.93f, y - center.y) * 0.90f;
-            int tuftCount = fabsf(y - center.y) > radius * 0.38f ? 7 : 10;
-            for (int i = 0; i < tuftCount; i++)
-            {
-                float t = tuftCount == 1 ? 0.5f : (float)i / (float)(tuftCount - 1);
-                float x = center.x - rowSpan + t * rowSpan * 2.0f;
-                DrawLineEx((Vector2){x, y + radius * 0.08f}, (Vector2){x - radius * 0.03f, y - radius * 0.03f}, 2.0f, (Color){66, 124, 46, 255});
-                DrawLineEx((Vector2){x, y + radius * 0.08f}, (Vector2){x + radius * 0.01f, y - radius * 0.05f}, 2.0f, (Color){74, 136, 51, 255});
-                DrawLineEx((Vector2){x, y + radius * 0.08f}, (Vector2){x + radius * 0.04f, y - radius * 0.02f}, 2.0f, (Color){66, 124, 46, 255});
-            }
-        }
-        Vector2 sheepA = {center.x - radius * 0.42f, center.y + radius * 0.18f};
-        Vector2 sheepB = {center.x + radius * 0.40f, center.y - radius * 0.28f};
-        Vector2 sheepC = {center.x + radius * 0.42f, center.y + radius * 0.30f};
-        DrawCircleV((Vector2){sheepA.x - radius * 0.09f, sheepA.y}, radius * 0.10f, RAYWHITE);
-        DrawCircleV((Vector2){sheepA.x + radius * 0.01f, sheepA.y - radius * 0.01f}, radius * 0.11f, RAYWHITE);
-        DrawCircleV((Vector2){sheepA.x + radius * 0.12f, sheepA.y + radius * 0.01f}, radius * 0.09f, RAYWHITE);
-        DrawCircleV((Vector2){sheepA.x + radius * 0.21f, sheepA.y - radius * 0.01f}, radius * 0.06f, (Color){71, 61, 54, 255});
-        DrawCircleV((Vector2){sheepB.x - radius * 0.08f, sheepB.y}, radius * 0.10f, RAYWHITE);
-        DrawCircleV((Vector2){sheepB.x + radius * 0.02f, sheepB.y - radius * 0.01f}, radius * 0.11f, RAYWHITE);
-        DrawCircleV((Vector2){sheepB.x + radius * 0.13f, sheepB.y}, radius * 0.09f, RAYWHITE);
-        DrawCircleV((Vector2){sheepB.x + radius * 0.22f, sheepB.y - radius * 0.01f}, radius * 0.06f, (Color){71, 61, 54, 255});
-        DrawCircleV((Vector2){sheepC.x - radius * 0.08f, sheepC.y}, radius * 0.09f, RAYWHITE);
-        DrawCircleV((Vector2){sheepC.x + radius * 0.01f, sheepC.y - radius * 0.01f}, radius * 0.10f, RAYWHITE);
-        DrawCircleV((Vector2){sheepC.x + radius * 0.11f, sheepC.y}, radius * 0.08f, RAYWHITE);
-        DrawCircleV((Vector2){sheepC.x + radius * 0.18f, sheepC.y - radius * 0.01f}, radius * 0.05f, (Color){71, 61, 54, 255});
-    }
-    break;
-    case TILE_MINE:
-    {
-        const Color brickDark = (Color){126, 64, 40, 255};
-        const Color brickMid = (Color){174, 92, 58, 255};
-        const Color brickLight = (Color){208, 132, 92, 255};
-        const Color shadow = Fade((Color){70, 36, 22, 255}, 0.30f);
-        DrawEllipse((int)center.x, (int)(center.y + radius * 0.48f), radius * 0.74f, radius * 0.18f, shadow);
-
-        Rectangle bricks[15] = {
-            {center.x - radius * 0.82f, center.y + radius * 0.30f, radius * 0.42f, radius * 0.16f},
-            {center.x - radius * 0.30f, center.y + radius * 0.36f, radius * 0.42f, radius * 0.16f},
-            {center.x + radius * 0.28f, center.y + radius * 0.30f, radius * 0.42f, radius * 0.16f},
-            {center.x - radius * 0.62f, center.y + radius * 0.14f, radius * 0.40f, radius * 0.15f},
-            {center.x - radius * 0.06f, center.y + radius * 0.18f, radius * 0.40f, radius * 0.15f},
-            {center.x - radius * 0.70f, center.y - radius * 0.02f, radius * 0.42f, radius * 0.16f},
-            {center.x - radius * 0.18f, center.y + radius * 0.02f, radius * 0.42f, radius * 0.16f},
-            {center.x + radius * 0.42f, center.y + radius * 0.02f, radius * 0.32f, radius * 0.15f},
-            {center.x - radius * 0.46f, center.y - radius * 0.20f, radius * 0.40f, radius * 0.15f},
-            {center.x + radius * 0.02f, center.y - radius * 0.24f, radius * 0.38f, radius * 0.15f},
-            {center.x - radius * 0.44f, center.y - radius * 0.20f, radius * 0.42f, radius * 0.16f},
-            {center.x + radius * 0.16f, center.y - radius * 0.16f, radius * 0.38f, radius * 0.15f},
-            {center.x - radius * 0.28f, center.y - radius * 0.36f, radius * 0.34f, radius * 0.14f},
-            {center.x + radius * 0.10f, center.y - radius * 0.40f, radius * 0.36f, radius * 0.14f},
-            {center.x - radius * 0.10f, center.y - radius * 0.56f, radius * 0.36f, radius * 0.14f}};
-
-        for (int i = 0; i < 15; i++)
-        {
-            Rectangle brick = bricks[i];
-            Rectangle side = {brick.x + brick.width * 0.74f, brick.y + radius * 0.01f, brick.width * 0.16f, brick.height};
-            Rectangle top = {brick.x + radius * 0.02f, brick.y - radius * 0.03f, brick.width * 0.82f, radius * 0.04f};
-            DrawRectangleRounded((Rectangle){brick.x + radius * 0.02f, brick.y + radius * 0.03f, brick.width, brick.height}, 0.12f, 6, Fade(BLACK, 0.10f));
-            DrawRectangleRounded(brick, 0.12f, 6, i % 2 == 0 ? brickMid : brickLight);
-            DrawRectangleRounded(side, 0.10f, 6, brickDark);
-            DrawRectangleRounded(top, 0.10f, 6, Fade(brickLight, 0.96f));
-            DrawRectangleLinesEx(brick, 1.4f, Fade(brickDark, 0.82f));
-        }
-    }
-    break;
-    case TILE_FOREST:
-    {
-        Vector2 trees[10] = {
-            {center.x - radius * 0.56f, center.y + radius * 0.22f}, {center.x + radius * 0.55f, center.y + radius * 0.22f}, {center.x - radius * 0.28f, center.y - radius * 0.18f}, {center.x + radius * 0.27f, center.y - radius * 0.22f}, {center.x - radius * 0.68f, center.y - radius * 0.06f}, {center.x + radius * 0.68f, center.y - radius * 0.04f}, {center.x - radius * 0.02f, center.y + radius * 0.38f}, {center.x + radius * 0.30f, center.y + radius * 0.42f}, {center.x - radius * 0.44f, center.y - radius * 0.46f}, {center.x + radius * 0.47f, center.y - radius * 0.48f}};
-        for (int i = 0; i < 10; i++)
-        {
-            Vector2 p = trees[i];
-            DrawLineEx((Vector2){p.x, p.y + radius * 0.18f}, (Vector2){p.x, p.y + radius * 0.02f}, 6.0f, (Color){95, 61, 34, 255});
-            DrawCircleV((Vector2){p.x, p.y - radius * 0.08f}, radius * 0.15f, (Color){31, 92, 46, 255});
-            DrawCircleV((Vector2){p.x - radius * 0.10f, p.y}, radius * 0.11f, (Color){45, 118, 61, 255});
-            DrawCircleV((Vector2){p.x + radius * 0.10f, p.y + radius * 0.01f}, radius * 0.10f, (Color){60, 136, 71, 255});
-        }
-    }
-    break;
-    case TILE_MOUNTAIN:
-    {
-        const Color rockDark = (Color){76, 80, 88, 255};
-        const Color rockMid = (Color){108, 112, 121, 255};
-        const Color rockLight = (Color){150, 154, 163, 255};
-        const Color ridge = (Color){186, 190, 198, 255};
-        const Color snow = (Color){236, 238, 242, 255};
-        const Color baseShadow = Fade((Color){58, 62, 70, 255}, 0.72f);
-        DrawLineEx((Vector2){center.x - radius * 0.92f, center.y + radius * 0.48f}, (Vector2){center.x + radius * 0.94f, center.y + radius * 0.48f}, 8.0f, baseShadow);
-
-        Vector2 lTop = {center.x - radius * 0.34f, center.y - radius * 0.18f};
-        Vector2 lLeft = {center.x - radius * 0.96f, center.y + radius * 0.48f};
-        Vector2 lRight = {center.x + radius * 0.02f, center.y + radius * 0.48f};
-        DrawTriangle(lTop, lLeft, lRight, rockDark);
-        DrawTriangle(lTop, (Vector2){center.x - radius * 0.56f, center.y + radius * 0.08f}, (Vector2){center.x - radius * 0.18f, center.y + radius * 0.48f}, (Color){92, 96, 104, 255});
-
-        Vector2 mTop = {center.x + radius * 0.18f, center.y - radius * 0.56f};
-        Vector2 mLeft = {center.x - radius * 0.26f, center.y + radius * 0.50f};
-        Vector2 mRight = {center.x + radius * 0.98f, center.y + radius * 0.50f};
-        DrawTriangle(mTop, mLeft, mRight, rockMid);
-        DrawTriangle(mTop, mLeft, (Vector2){center.x + radius * 0.06f, center.y + radius * 0.50f}, (Color){100, 104, 113, 255});
-        DrawTriangle(mTop, (Vector2){center.x + radius * 0.06f, center.y + radius * 0.50f}, (Vector2){center.x + radius * 0.44f, center.y + radius * 0.50f}, rockLight);
-        DrawTriangle(mTop, (Vector2){center.x + radius * 0.34f, center.y + radius * 0.16f}, mRight, (Color){94, 98, 106, 255});
-
-        Vector2 rTop = {center.x + radius * 0.52f, center.y - radius * 0.18f};
-        Vector2 rLeft = {center.x + radius * 0.14f, center.y + radius * 0.50f};
-        Vector2 rRight = {center.x + radius * 0.74f, center.y + radius * 0.50f};
-        DrawTriangle(rTop, rLeft, rRight, rockLight);
-        DrawTriangle(rTop, (Vector2){center.x + radius * 0.34f, center.y + radius * 0.12f}, (Vector2){center.x + radius * 0.48f, center.y + radius * 0.50f}, ridge);
-
-        DrawTriangle(mTop, (Vector2){center.x + radius * 0.06f, center.y - radius * 0.20f}, (Vector2){center.x + radius * 0.28f, center.y - radius * 0.20f}, snow);
-        DrawTriangle(rTop, (Vector2){center.x + radius * 0.43f, center.y + radius * 0.02f}, (Vector2){center.x + radius * 0.58f, center.y + radius * 0.02f}, Fade(snow, 0.90f));
-        DrawLineEx(mTop, (Vector2){center.x + radius * 0.30f, center.y + radius * 0.18f}, 2.5f, Fade((Color){220, 224, 230, 255}, 0.42f));
-        DrawLineEx((Vector2){center.x - radius * 0.10f, center.y + radius * 0.08f}, (Vector2){center.x - radius * 0.18f, center.y + radius * 0.22f}, 1.5f, Fade((Color){62, 66, 74, 255}, 0.42f));
-        DrawLineEx((Vector2){center.x + radius * 0.24f, center.y + radius * 0.04f}, (Vector2){center.x + radius * 0.16f, center.y + radius * 0.24f}, 1.5f, Fade((Color){62, 66, 74, 255}, 0.38f));
-    }
-    break;
-    case TILE_DESERT:
-    {
-        for (int band = -4; band <= 4; band++)
-        {
-            float y = center.y + band * radius * 0.16f;
-            float halfSpan = HexHalfWidthAtYOffset(radius * 0.95f, y - center.y) * 0.96f;
-            DrawLineEx((Vector2){center.x - halfSpan, y + radius * 0.07f}, (Vector2){center.x + halfSpan, y - radius * 0.05f}, radius * 0.13f, (band % 2 == 0) ? Fade((Color){214, 182, 119, 255}, 0.62f) : Fade((Color){195, 156, 94, 255}, 0.58f));
-        }
-        DrawLineEx((Vector2){center.x - radius * 0.72f, center.y + radius * 0.12f}, (Vector2){center.x + radius * 0.10f, center.y - radius * 0.12f}, 5.0f, (Color){190, 149, 84, 255});
-        DrawLineEx((Vector2){center.x - radius * 0.08f, center.y + radius * 0.28f}, (Vector2){center.x + radius * 0.74f, center.y + radius * 0.04f}, 5.0f, (Color){190, 149, 84, 255});
-    }
-    break;
-    }
-}
-
-static float HexHalfWidthAtYOffset(float radius, float yOffset)
-{
-    const float absY = fabsf(yOffset);
-    const float flatTopHeight = radius * 0.5f;
-    if (absY >= radius)
-    {
-        return 0.0f;
-    }
-    if (absY <= flatTopHeight)
-    {
-        return radius * 0.8660254f;
-    }
-
-    const float t = (absY - flatTopHeight) / flatTopHeight;
-    return radius * 0.8660254f * (1.0f - t);
-}
-
-static Color TileBaseColor(enum TileType type)
-{
-    switch (type)
-    {
-    case TILE_FARMLAND:
-        return (Color){207, 174, 76, 255};
-    case TILE_SHEEPMEADOW:
-        return (Color){121, 181, 86, 255};
-    case TILE_MINE:
-        return (Color){186, 112, 72, 255};
-    case TILE_FOREST:
-        return (Color){68, 128, 79, 255};
-    case TILE_MOUNTAIN:
-        return (Color){123, 121, 128, 255};
-    case TILE_DESERT:
-        return (Color){223, 198, 136, 255};
-    default:
-        return LIGHTGRAY;
-    }
-}
-
-static Color TileAccentColor(enum TileType type)
-{
-    switch (type)
-    {
-    case TILE_FARMLAND:
-        return (Color){184, 138, 29, 255};
-    case TILE_SHEEPMEADOW:
-        return (Color){84, 148, 58, 255};
-    case TILE_MINE:
-        return (Color){146, 73, 46, 255};
-    case TILE_FOREST:
-        return (Color){37, 94, 50, 255};
-    case TILE_MOUNTAIN:
-        return (Color){91, 88, 94, 255};
-    case TILE_DESERT:
-        return (Color){199, 161, 93, 255};
-    default:
-        return GRAY;
-    }
 }
