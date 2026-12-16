@@ -4,8 +4,8 @@
 #include "tile.h"
 #include <raylib.h>
 
-Texture2D BuildTerrainTexture(enum TileType type);
+Texture2D BuildTerrainTexture(enum TileType type, int variant);
 Texture2D BuildOceanTexture(int width, int height);
-void DrawTexturedHex(Texture2D texture, Vector2 center, float radius, bool mirror);
+void DrawTexturedHex(Texture2D texture, Vector2 center, float radius);
 
 #endif

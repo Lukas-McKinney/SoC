@@ -12,7 +12,11 @@
 #include <stdlib.h>
 
 bool gAssetsLoaded = false;
-static Texture2D gTileTextures[TILE_DESERT + 1];
+// One composition per occurrence on a standard board. Variants never consume game RNG.
+static const int kVariantCount[TILE_DESERT + 1] = {
+    [TILE_FARMLAND] = 4, [TILE_SHEEPMEADOW] = 4, [TILE_MINE] = 3,
+    [TILE_FOREST] = 4, [TILE_MOUNTAIN] = 3, [TILE_DESERT] = 1};
+static Texture2D gTileTextures[TILE_DESERT + 1][4];
 static Texture2D gOceanTexture;
 static Font gUiFont;
 static bool gUiFontLoaded = false;
@@ -73,7 +77,8 @@ void LoadRendererAssets(void)
 
     for (int type = TILE_FARMLAND; type <= TILE_DESERT; type++)
     {
-        gTileTextures[type] = BuildTerrainTexture((enum TileType)type);
+        for (int v = 0; v < kVariantCount[type]; ++v)
+            gTileTextures[type][v] = BuildTerrainTexture((enum TileType)type, v);
     }
 
     gOceanTexture = BuildOceanTexture(384, 332);
@@ -104,7 +109,8 @@ void UnloadRendererAssets(void)
 
     for (int type = TILE_FARMLAND; type <= TILE_DESERT; type++)
     {
-        UnloadTexture(gTileTextures[type]);
+        for (int v = 0; v < kVariantCount[type]; ++v)
+            UnloadTexture(gTileTextures[type][v]);
     }
 
     UnloadTexture(gOceanTexture);
@@ -205,7 +211,7 @@ void DrawMap(const struct Map *map)
             continue;
         }
 
-        DrawTexturedHex(gOceanTexture, center, animatedRadius * 1.02f, i % 2 != 0);
+        DrawTexturedHex(gOceanTexture, center, animatedRadius * 1.02f);
 
         for (int portIndex = 0; portIndex < PORT_VISUAL_COUNT; portIndex++)
         {
@@ -216,12 +222,15 @@ void DrawMap(const struct Map *map)
             }
         }
 
-        DrawPolyLinesEx(center, HEX_CORNERS, animatedRadius, -30.0f, 3.0f, Fade((Color){19, 73, 122, 255}, 0.92f));
+        DrawPolyLinesEx(center, HEX_CORNERS, animatedRadius, -30.0f, 3.0f, Fade((Color){54, 91, 102, 255}, 0.92f));
     }
 
+    int occurrences[TILE_DESERT + 1] = {0};
     for (int i = 0; i < LAND_TILE_COUNT; i++)
     {
         const struct Tile *tile = &map->tiles[i];
+        // Count hidden tiles too, so art stays fixed throughout the intro.
+        const int variant = occurrences[tile->type]++ % kVariantCount[tile->type];
         Vector2 center = AxialToWorld(kLandCoords[i], origin, radius);
         float animatedRadius = radius;
         if (!GetBoardCreationTransform(kLandCoords[i], origin, center, radius, &center, &animatedRadius))
@@ -229,9 +238,9 @@ void DrawMap(const struct Map *map)
             continue;
         }
 
-        DrawTexturedHex(gTileTextures[tile->type], center, animatedRadius, i % 2 != 0 && tile->type != TILE_DESERT);
+        DrawTexturedHex(gTileTextures[tile->type][variant], center, animatedRadius);
 
-        DrawPolyLinesEx(center, HEX_CORNERS, animatedRadius, -30.0f, 2.5f, Fade((Color){88, 57, 24, 255}, 0.95f));
+        DrawPolyLinesEx(center, HEX_CORNERS, animatedRadius, -30.0f, 2.5f, Fade((Color){81, 65, 49, 255}, 0.95f));
 
         if (recentRollHighlightProgress > 0.0f &&
             tile->diceNumber == recentRollValue &&
