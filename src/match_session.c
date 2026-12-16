@@ -36,7 +36,7 @@ static bool is_authoritative_only_action(enum GameActionType type);
 static bool active_decision_is_remote(const struct MatchSession *session);
 static void build_lobby_state_info(const struct MatchSession *session, struct NetplayLobbyStateInfo *info);
 static void apply_lobby_state_info(struct MatchSession *session, const struct NetplayLobbyStateInfo *info);
-static bool build_match_init_info(const struct MatchSession *session, struct NetplayMatchInitInfo *info);
+static bool build_match_init_info(struct MatchSession *session, struct NetplayMatchInitInfo *info);
 static bool apply_match_init_info(struct MatchSession *session, const struct NetplayMatchInitInfo *info);
 static bool send_match_init(struct MatchSession *session);
 static bool submit_client_action(struct MatchSession *session,
@@ -317,7 +317,40 @@ static void apply_lobby_state_info(struct MatchSession *session, const struct Ne
     gameApplySeatControlModes(&session->map);
 }
 
-static bool build_match_init_info(const struct MatchSession *session, struct NetplayMatchInitInfo *info)
+static bool prepare_board(struct MatchSession *session, struct MapSetupConfig *setup)
+{
+    struct BoardLayout layout = session->layout;
+    if (!session->fixedLayout)
+    {
+#ifdef _WIN32
+        if (BCryptGenRandom(NULL, (unsigned char *)&layout.seed, sizeof(layout.seed), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+#else
+        if (RAND_bytes((unsigned char *)&layout.seed, sizeof(layout.seed)) != 1)
+#endif
+        {
+            return false;
+        }
+    }
+    if (!mapCreateSeededSetup(setup, &layout))
+    {
+        return false;
+    }
+    session->layout = layout;
+    session->layoutAvailable = true;
+    if (layout.usedFallback)
+    {
+        debugLog("MAP", "Balanced layout %u used fallback", layout.seed);
+    }
+    return true;
+}
+
+bool matchSessionNewLocalBoard(struct MatchSession *session)
+{
+    struct MapSetupConfig setup;
+    return session && prepare_board(session, &setup) && setupMapFromConfig(&session->map, &setup);
+}
+
+static bool build_match_init_info(struct MatchSession *session, struct NetplayMatchInitInfo *info)
 {
     if (session == NULL || info == NULL)
     {
@@ -325,7 +358,7 @@ static bool build_match_init_info(const struct MatchSession *session, struct Net
     }
 
     memset(info, 0, sizeof(*info));
-    if (!mapCreateRandomSetupConfig(&info->setup))
+    if (!prepare_board(session, &info->setup))
     {
         return false;
     }

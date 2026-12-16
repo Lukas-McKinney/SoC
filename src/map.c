@@ -6,7 +6,22 @@ static int random_int(int min, int max);
 static void createRandomizedDevelopmentDeck(enum DevelopmentCardType deck[DEVELOPMENT_DECK_SIZE]);
 const int centerIndex = 9;
 
-void createRandomizedTileTypes(enum TileType types[MAX_TILES])
+// Generator v1 uses fixed-width unsigned arithmetic. No libc PRNG state is
+// consumed by a seeded shuffle, including rejected balanced candidates.
+static int shuffle_index(uint32_t *state, int count)
+{
+  if (!state)
+  {
+    return random_int(0, count);
+  }
+  *state += UINT32_C(0x9e3779b9);
+  uint32_t x = *state;
+  x = (x ^ (x >> 16)) * UINT32_C(0x21f0aaad);
+  x = (x ^ (x >> 15)) * UINT32_C(0x735a2d97);
+  return (int)((x ^ (x >> 15)) % (uint32_t)count);
+}
+
+static void shuffle_terrain(enum TileType types[MAX_TILES], uint32_t *state)
 {
   enum TileType temp[MAX_TILES - 1] = {
       TILE_FOREST, TILE_FOREST, TILE_FOREST, TILE_FOREST,
@@ -17,7 +32,7 @@ void createRandomizedTileTypes(enum TileType types[MAX_TILES])
 
   for (int i = MAX_TILES - 2; i > 0; i--)
   {
-    int swap_index = random_int(0, i + 1);
+    int swap_index = shuffle_index(state, i + 1);
 
     enum TileType tmp = temp[i];
     temp[i] = temp[swap_index];
@@ -39,7 +54,7 @@ void createRandomizedTileTypes(enum TileType types[MAX_TILES])
   }
 }
 
-void createRandomizedDiceNumbers(int diceNumbers[MAX_TILES])
+static void shuffle_numbers(int diceNumbers[MAX_TILES], uint32_t *state)
 {
   int temp[MAX_TILES - 1] = {
       2,
@@ -55,7 +70,7 @@ void createRandomizedDiceNumbers(int diceNumbers[MAX_TILES])
 
   for (int i = MAX_TILES - 2; i > 0; i--)
   {
-    int swap_index = random_int(0, i + 1);
+    int swap_index = shuffle_index(state, i + 1);
 
     int tmp = temp[i];
     temp[i] = temp[swap_index];
@@ -75,6 +90,145 @@ void createRandomizedDiceNumbers(int diceNumbers[MAX_TILES])
       j++;
     }
   }
+}
+
+void createRandomizedTileTypes(enum TileType types[MAX_TILES])
+{
+  shuffle_terrain(types, NULL);
+}
+
+void createRandomizedDiceNumbers(int diceNumbers[MAX_TILES])
+{
+  shuffle_numbers(diceNumbers, NULL);
+}
+
+static bool red_token(int number)
+{
+  return number == 6 || number == 8;
+}
+
+static bool separated(const int numbers[MAX_TILES])
+{
+  // Rows of 3, 4, 5, 4, 3. Check right and both downward neighbors once.
+  const int starts[] = {0, 3, 7, 12, 16, MAX_TILES};
+  for (int row = 0; row < 5; row++)
+  {
+    const int end = starts[row + 1];
+    for (int i = starts[row]; i < end; i++)
+    {
+      if (!red_token(numbers[i]))
+      {
+        continue;
+      }
+      if (i + 1 < end && red_token(numbers[i + 1]))
+      {
+        return false;
+      }
+      if (row < 4)
+      {
+        int left = end + i - starts[row] - (row >= 2);
+        for (int j = left; j <= left + 1; j++)
+        {
+          if (j >= end && j < starts[row + 2] && red_token(numbers[j]))
+          {
+            return false;
+          }
+        }
+      }
+    }
+  }
+  return true;
+}
+
+bool mapParseLayout(const char *code, struct BoardLayout *layout)
+{
+  if (!code || !layout)
+  {
+    return false;
+  }
+  struct BoardLayout parsed = {0};
+  if (strncmp(code, "v1-classic-", 11) == 0)
+  {
+    code += 11;
+  }
+  else if (strncmp(code, "v1-balanced-", 12) == 0)
+  {
+    code += 12;
+    parsed.preset = BOARD_BALANCED;
+  }
+  else
+  {
+    return false;
+  }
+  if (!*code)
+  {
+    return false;
+  }
+  while (*code)
+  {
+    unsigned digit = (unsigned)(*code++ - '0');
+    if (digit > 9 || parsed.seed > (UINT32_MAX - digit) / 10)
+    {
+      return false;
+    }
+    parsed.seed = parsed.seed * 10 + digit;
+  }
+  *layout = parsed;
+  return true;
+}
+
+bool mapGenerateLayout(struct MapSetupConfig *config, struct BoardLayout *layout)
+{
+  if (!config || !layout || (layout->preset != BOARD_CLASSIC && layout->preset != BOARD_BALANCED))
+  {
+    return false;
+  }
+  uint32_t state = layout->seed;
+  layout->usedFallback = false;
+  shuffle_terrain(config->tileTypes, &state);
+  for (int attempt = 0; attempt < 128; attempt++)
+  {
+    shuffle_numbers(config->diceNumbers, &state);
+    if (layout->preset == BOARD_CLASSIC || separated(config->diceNumbers))
+    {
+      return true;
+    }
+  }
+
+  // Four nonadjacent outer tiles guarantee a legal result even at the limit.
+  const int targets[] = {0, 2, 16, 18};
+  int *numbers = config->diceNumbers;
+  for (int k = 0; k < 4; k++)
+  {
+    const int target = targets[k];
+    if (!red_token(numbers[target]))
+    {
+      for (int j = 0; j < MAX_TILES; j++)
+      {
+        if (j != 0 && j != 2 && j != 16 && j != 18 && red_token(numbers[j]))
+        {
+          int tmp = numbers[target];
+          numbers[target] = numbers[j];
+          numbers[j] = tmp;
+          break;
+        }
+      }
+    }
+  }
+  layout->usedFallback = true;
+  return true;
+}
+
+bool mapCreateSeededSetup(struct MapSetupConfig *config, struct BoardLayout *layout)
+{
+  if (!mapGenerateLayout(config, layout))
+  {
+    return false;
+  }
+  createRandomizedDevelopmentDeck(config->developmentDeck);
+  config->setupStartPlayer = (enum PlayerType)random_int(0, MAX_PLAYERS);
+  config->thiefTileId = centerIndex;
+  return true;
 }
 
 bool setupMap(struct Map *map)
@@ -160,7 +314,6 @@ bool setupMapFromConfig(struct Map *map, const struct MapSetupConfig *config)
   {
     map->discardRemaining[i] = 0;
   }
-  createRandomizedDevelopmentDeck(map->developmentDeck);
   map->developmentDeckCount = DEVELOPMENT_DECK_SIZE;
   map->playedDevelopmentCardThisTurn = false;
   map->freeRoadPlacementsRemaining = 0;

@@ -37,6 +37,8 @@ struct LaunchOptions
     bool clientMode;
     bool relayMode;
     bool portSpecified;
+    bool fixedLayout;
+    struct BoardLayout layout;
     unsigned short port;
     enum PlayerType localPlayer;
     enum PlayerType remotePlayer;
@@ -98,6 +100,8 @@ int main(int argc, char **argv)
 
     struct MatchSession session;
     matchSessionInit(&session);
+    session.layout = launchOptions.layout;
+    session.fixedLayout = launchOptions.fixedLayout;
     matchSessionSetActive(&session);
     setupMap(&session.map);
     aiConfigureHotseatMatch(&session.map);
@@ -189,7 +193,11 @@ int main(int argc, char **argv)
             switch (HandleMainMenuInput())
             {
             case MAIN_MENU_ACTION_START_GAME:
-                setupMap(&session.map);
+                if (!matchSessionNewLocalBoard(&session))
+                {
+                    uiShowCenteredWarning("Could not generate a board.");
+                    break;
+                }
                 MainMenuGetLobbyConfig(&localLobbyConfig);
                 hasLocalLobbyConfig = true;
                 aiDifficulty = localLobbyConfig.aiDifficulty;
@@ -374,6 +382,14 @@ int main(int argc, char **argv)
                 uiResetForNewGame();
                 uiBeginMatch();
             }
+            if (IsKeyPressed(KEY_F9) && !chatting && session.isHost && session.layoutAvailable)
+            {
+                const char *code = TextFormat("v%u-%s-%u", BOARD_GENERATOR_VERSION,
+                                              session.layout.preset == BOARD_BALANCED ? "balanced" : "classic",
+                                              session.layout.seed);
+                SetClipboardText(code);
+                uiShowCenteredStatus(TextFormat("Board copied: %s", code), UI_NOTIFICATION_POSITIVE);
+            }
             updateUiState(&session.map);
             if (!matchSessionIsNetplay(&session))
             {
@@ -468,7 +484,11 @@ int main(int argc, char **argv)
                     continue;
                 }
 
-                setupMap(&session.map);
+                if (!matchSessionNewLocalBoard(&session))
+                {
+                    uiShowCenteredWarning("Could not generate a board.");
+                    continue;
+                }
                 if (!hasLocalLobbyConfig)
                 {
                     MainMenuGetLobbyConfig(&localLobbyConfig);

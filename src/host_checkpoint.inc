@@ -120,6 +120,7 @@ bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *pat
         peers[seat] = session->remotePeerForPlayer[i];
     }
 
+    session->layoutAvailable = false;
     session->map = save.map;
     session->localPlayer = save.host;
     memcpy(session->room.names, save.names, sizeof(save.names));

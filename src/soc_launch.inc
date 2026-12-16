@@ -205,6 +205,7 @@ static void InitLaunchOptions(struct LaunchOptions *options)
 static void PrintUsage(const char *programName)
 {
     fprintf(stderr, "Usage:\n");
+    fprintf(stderr, "  %s [--balanced | --board v1-classic-123] (local or host)\n", programName);
     fprintf(stderr, "  %s\n", programName);
     fprintf(stderr, "  %s --host [--player red|blue|green|black] [--remote-player color] [--port number] [--ai-difficulty easy|medium|hard]\n", programName);
     fprintf(stderr, "  %s --join <ip-or-hostname> [--player red|blue|green|black] [--remote-player color] [--port number]\n", programName);
@@ -282,7 +283,24 @@ static bool ParseLaunchOptions(int argc, char **argv, struct LaunchOptions *opti
     for (int i = 1; i < argc; i++)
     {
         const char *arg = argv[i];
-        if (strcmp(arg, "--host") == 0)
+        if (strcmp(arg, "--balanced") == 0)
+        {
+            if (options->fixedLayout)
+            {
+                return false;
+            }
+            options->layout.preset = BOARD_BALANCED;
+        }
+        else if (strcmp(arg, "--board") == 0)
+        {
+            if (++i >= argc || options->fixedLayout || options->layout.preset == BOARD_BALANCED ||
+                !mapParseLayout(argv[i], &options->layout))
+            {
+                return false;
+            }
+            options->fixedLayout = true;
+        }
+        else if (strcmp(arg, "--host") == 0)
         {
             options->hostMode = true;
         }
@@ -367,7 +385,7 @@ static bool ParseLaunchOptions(int argc, char **argv, struct LaunchOptions *opti
         }
     }
 
-    if (options->hostMode && options->clientMode)
+    if (options->clientMode && (options->hostMode || options->fixedLayout || options->layout.preset == BOARD_BALANCED))
     {
         return false;
     }

@@ -66,6 +66,9 @@ struct MatchRoom
 
 struct MatchSession
 {
+    struct BoardLayout layout;
+    bool fixedLayout;
+    bool layoutAvailable;
     struct MatchRoom room;
     struct Map map;
     bool isHost;
@@ -110,6 +113,7 @@ bool matchSessionChat(struct MatchSession *session, const char *text);
 bool matchSessionTakeover(struct MatchSession *session);
 bool matchSessionWriteCheckpoint(const struct MatchSession *session, const char *path);
 bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *path);
+bool matchSessionNewLocalBoard(struct MatchSession *session);
 void matchSessionInit(struct MatchSession *session);
 void matchSessionShutdown(struct MatchSession *session);
 void matchSessionConfigureHotseat(struct MatchSession *session);

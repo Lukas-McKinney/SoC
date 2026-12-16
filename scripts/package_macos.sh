@@ -182,9 +182,8 @@ EOF
 (
   cd "$OUT_DIR"
   zip -qr "$(basename "$ZIP_PATH")" "$(basename "$STAGE_DIR")"
+  shasum -a 256 "$(basename "$ZIP_PATH")" > "$(basename "$HASH_PATH")"
 )
-
-shasum -a 256 "$ZIP_PATH" > "$HASH_PATH"
 
 echo "Created: $ZIP_PATH"
 cat "$HASH_PATH"

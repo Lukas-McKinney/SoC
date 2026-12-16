@@ -24,7 +24,7 @@ TRADE_TEST_TARGET = trade_test.exe
 REMOTE_PLAY_TEST_TARGET = remote_play_test.exe
 CONSOLE_TARGET = soc_console.exe
 RELAY_SERVER_TARGET = soc_relay.exe
-CLEAN_CMD = del /Q layout_test.exe $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET) 2>nul
+CLEAN_CMD = del /Q board_test.exe layout_test.exe $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET) 2>nul
 ENSURE_RAYLIB = @:
 else
 PKG_CONFIG ?= pkg-config
@@ -46,7 +46,7 @@ TRADE_TEST_TARGET = trade_test
 REMOTE_PLAY_TEST_TARGET = remote_play_test
 CONSOLE_TARGET = soc_console
 RELAY_SERVER_TARGET = soc_relay
-CLEAN_CMD = rm -f tls_test layout_test $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET)
+CLEAN_CMD = rm -f board_test tls_test layout_test $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET)
 
 ifeq ($(strip $(RAYLIB_LIBS)),)
 ENSURE_RAYLIB = @echo "$(RAYLIB_MISSING_MESSAGE)" >&2; exit 1
@@ -61,7 +61,11 @@ all: $(TARGET)
 
 rules-test: $(RULE_TEST_TARGET)
 
-.PHONY: layout-test tls-test
+.PHONY: layout-test tls-test board-test
+board-test:
+	$(CC) $(COMMON_CFLAGS) tests/board_validation.c src/map.c -o board_test
+	./board_test
+
 tls-test:
 	$(CC) $(CFLAGS) tests/tls_validation.c src/netplay.c src/websocket.c $(OPENSSL_LIBS) -o tls_test
 	python3 tests/tls_validation.py

@@ -1,0 +1,32 @@
+name: Board layout compatibility
+on:
+  push:
+    branches: [main, 'development/**']
+    paths:
+      - 'src/map.c'
+      - 'inc/map.h'
+      - 'tests/board_validation.c'
+      - '.github/workflows/board-layouts.yml'
+  pull_request:
+    paths:
+      - 'src/map.c'
+      - 'inc/map.h'
+      - 'tests/board_validation.c'
+      - '.github/workflows/board-layouts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  layouts:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify v1 layouts and distribution
+        shell: bash
+        run: |
+          gcc -Wall -Wextra -Werror -std=c11 -Iinc tests/board_validation.c src/map.c -o board_test
+          ./board_test

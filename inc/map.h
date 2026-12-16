@@ -1,6 +1,22 @@
 #ifndef MAP_H
 #define MAP_H
 #include "tile.h"
+#include <stdint.h>
+
+#define BOARD_GENERATOR_VERSION 1u
+
+enum BoardPreset
+{
+    BOARD_CLASSIC,
+    BOARD_BALANCED
+};
+
+struct BoardLayout
+{
+    uint32_t seed;
+    enum BoardPreset preset;
+    bool usedFallback;
+};
 
 #define MAX_TILES 19
 #define MAX_SIDES 54
@@ -50,6 +66,9 @@ struct Map {
 };
 
 bool setupMap(struct Map *map);
+bool mapParseLayout(const char *code, struct BoardLayout *layout);
+bool mapGenerateLayout(struct MapSetupConfig *config, struct BoardLayout *layout);
+bool mapCreateSeededSetup(struct MapSetupConfig *config, struct BoardLayout *layout);
 bool mapCreateRandomSetupConfig(struct MapSetupConfig *config);
 bool setupMapFromConfig(struct Map *map, const struct MapSetupConfig *config);
 void createRandomizedTileTypes(enum TileType types[MAX_TILES]);

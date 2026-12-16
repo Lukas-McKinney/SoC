@@ -2,6 +2,10 @@
 
 Raylib-based Settlers of Catan prototype with procedural board rendering, playable match flow, hotseat support, and single-player AI opponents.
 
+## v0.3.0 development
+
+Use `./settlers --balanced` for separated 6 and 8 tokens. Press F9 during local or hosted play to copy the layout, then use `./settlers --board v1-balanced-123` with that code. See [board layouts and the 1,000-seed comparison](docs/board-layouts.md).
+
 ## Current Status
 
 This is a playable prototype, not a complete rules-perfect Catan clone.
