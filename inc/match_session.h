@@ -69,6 +69,9 @@ struct MatchSession
 {
     uint32_t privateRandom;
     uint32_t localTurn;
+    struct Map beforePlacement;
+    uint32_t placementHash;
+    bool placementUndoAvailable;
     struct BoardLayout layout;
     bool fixedLayout;
     bool layoutAvailable;
@@ -148,6 +151,8 @@ enum MatchSeatAuthority matchSessionGetSeatAuthority(const struct MatchSession *
 enum PlayerType matchSessionGetLocalPlayer(const struct MatchSession *session);
 bool matchSessionLocalControlsPlayer(const struct MatchSession *session, enum PlayerType player);
 bool matchSessionLocalCanActOnCurrentDecision(const struct MatchSession *session);
+bool matchSessionCanUndoPlacement(const struct MatchSession *session);
+bool matchSessionUndoPlacement(struct MatchSession *session);
 bool matchSessionSubmitAction(struct MatchSession *session,
                               const struct GameAction *action,
                               const struct GameActionContext *context,

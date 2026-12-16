@@ -170,6 +170,18 @@ void DrawBuildPanel(const struct Map *map)
     DrawPanelFrame(panel, 0.08f, UiScaled(6.0f), UiScaled(8.0f), 0.10f, panelColor, borderColor);
     DrawUiText(loc("Build (B)"), panelX + UiScaled(18.0f), panelY + UiScaled(14.0f), UiScaledFont(24), textColor);
 
+    if (session && !matchSessionIsNetplay(session))
+    {
+        const char *hint = matchSessionCanUndoPlacement(session) ? "Ctrl+Z to undo" :
+            (gBuildMode != BUILD_MODE_NONE && !setupSettlementMode && !setupRoadMode &&
+             !gameHasFreeRoadPlacements(map)) ? "Right-click to cancel" : NULL;
+        if (hint)
+        {
+            DrawLeftUiTextFitted(hint, (Rectangle){panelX + UiScaled(180), panelY + UiScaled(12),
+                                 UiScaled(196), UiScaled(28)}, 0, 17, 12, 0, mutedText);
+        }
+    }
+
     DrawRectangleRounded(roadCard, 0.14f, 8, Fade(canBuyRoad ? activeCard : disabledCard, contentFade));
     DrawRectangleLinesEx(roadCard, 2.0f, Fade(gBuildMode == BUILD_MODE_ROAD ? armedAccent : (canBuyRoad ? borderColor : disabledBorder), contentFade));
     DrawLeftUiTextFitted(loc("Road"), (Rectangle){roadCard.x + UiScaled(12.0f), roadCard.y + UiScaled(4.0f), UiScaled(100.0f), UiScaled(21.0f)}, 0.0f, 21, 16, 0.0f, Fade(canBuyRoad ? textColor : disabledText, contentFade));

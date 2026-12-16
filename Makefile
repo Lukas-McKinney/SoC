@@ -24,7 +24,7 @@ TRADE_TEST_TARGET = trade_test.exe
 REMOTE_PLAY_TEST_TARGET = remote_play_test.exe
 CONSOLE_TARGET = soc_console.exe
 RELAY_SERVER_TARGET = soc_relay.exe
-CLEAN_CMD = del /Q board_test.exe save_test.exe layout_test.exe $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET) 2>nul
+CLEAN_CMD = del /Q board_test.exe save_test.exe undo_test.exe layout_test.exe $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET) 2>nul
 ENSURE_RAYLIB = @:
 else
 PKG_CONFIG ?= pkg-config
@@ -46,7 +46,7 @@ TRADE_TEST_TARGET = trade_test
 REMOTE_PLAY_TEST_TARGET = remote_play_test
 CONSOLE_TARGET = soc_console
 RELAY_SERVER_TARGET = soc_relay
-CLEAN_CMD = rm -f board_test save_test tls_test layout_test $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET)
+CLEAN_CMD = rm -f board_test save_test undo_test tls_test layout_test $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET)
 
 ifeq ($(strip $(RAYLIB_LIBS)),)
 ENSURE_RAYLIB = @echo "$(RAYLIB_MISSING_MESSAGE)" >&2; exit 1
@@ -61,7 +61,12 @@ all: $(TARGET)
 
 rules-test: $(RULE_TEST_TARGET)
 
-.PHONY: layout-test tls-test board-test save-test
+.PHONY: layout-test tls-test board-test save-test undo-test
+undo-test:
+	$(ENSURE_RAYLIB)
+	$(CC) $(CFLAGS) tests/undo_validation.c $(filter-out src/soc.c,$(GAME_SRC)) $(RULE_TEST_LDFLAGS) -o undo_test
+	./undo_test
+
 save-test:
 	$(ENSURE_RAYLIB)
 	$(CC) $(CFLAGS) tests/save_validation.c $(filter-out src/soc.c,$(GAME_SRC)) $(RULE_TEST_LDFLAGS) -o save_test

@@ -439,7 +439,12 @@ int main(int argc, char **argv)
             if (!matchSessionIsNetplay(&session))
             {
                 const enum PlayerType before = session.map.currentPlayer;
+                const bool rolled = session.map.rolledThisTurn;
                 gameHandleInactivityTimeout(&session.map, &session.privateRandom);
+                if (before != session.map.currentPlayer || rolled != session.map.rolledThisTurn)
+                {
+                    session.placementUndoAvailable = false;
+                }
                 if (before != session.map.currentPlayer)
                 {
                     session.localTurn++;

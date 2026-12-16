@@ -178,6 +178,11 @@ int main(int argc, char **argv)
         SetWindowSize(width, 720 + (width - 1024) * 360 / 896);
         check_controls();
     }
+    gBuildMode = BUILD_MODE_SETTLEMENT;
+    PlayAutomationEvent((AutomationEvent){.type = 6, .params = {MOUSE_BUTTON_RIGHT}});
+    HandleMapInput(&session);
+    PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_RIGHT}});
+    assert(gBuildMode == BUILD_MODE_NONE && uiIsBuildPanelOpen());
     const enum PlayerType human = session.map.currentPlayer;
     aiConfigureAIMatch(&session.map, human, AI_DIFFICULTY_EASY);
     matchSessionConfigureSinglePlayer(&session, human);

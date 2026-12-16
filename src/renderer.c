@@ -846,6 +846,8 @@ void HandleMapInput(struct MatchSession *session)
             const enum ResourceType receive = (enum ResourceType)gPlayerTradeReceiveResource;
             const bool targetIsAi = playerControlModeIsAi(map->players[gPlayerTradeTarget].controlMode);
 
+            // Even a declined offer reveals the other player's decision.
+            session->placementUndoAvailable = false;
             if (targetIsAi)
             {
                 if (aiShouldAcceptPlayerTradeOffer(map, gPlayerTradeTarget, give, gPlayerTradeGiveAmount, receive, gPlayerTradeReceiveAmount) &&
@@ -891,6 +893,30 @@ void HandleMapInput(struct MatchSession *session)
     if (uiGetTradeMenuOpenAmount() > 0.01f || uiGetPlayerTradeMenuOpenAmount() > 0.01f)
     {
         return;
+    }
+
+    if (!matchSessionIsNetplay(session) && !uiIsSettingsMenuOpen() && !uiIsDiceRolling())
+    {
+        if (IsKeyPressed(KEY_Z) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL) ||
+                                   IsKeyDown(KEY_LEFT_SUPER) || IsKeyDown(KEY_RIGHT_SUPER)))
+        {
+            if (matchSessionUndoPlacement(session))
+            {
+                gBuildMode = BUILD_MODE_NONE;
+                uiShowCenteredStatus("Placement undone.", UI_NOTIFICATION_NEUTRAL);
+            }
+            else
+            {
+                uiShowCenteredWarning("No placement to undo this turn.");
+            }
+            return;
+        }
+        if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && gBuildMode != BUILD_MODE_NONE &&
+            !setupSettlementMode && !setupRoadMode && !hasFreeRoadPlacements)
+        {
+            gBuildMode = BUILD_MODE_NONE;
+            return;
+        }
     }
 
     if (!uiIsDevelopmentPlayConfirmOpen() &&

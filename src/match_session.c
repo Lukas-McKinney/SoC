@@ -355,6 +355,7 @@ bool matchSessionNewLocalBoard(struct MatchSession *session)
     }
     session->privateRandom = seed;
     session->localTurn = 1;
+    session->placementUndoAvailable = false;
     return true;
 }
 
@@ -1011,6 +1012,7 @@ void matchSessionInit(struct MatchSession *session)
     session->isHost = true;
     session->localPlayer = PLAYER_NONE;
     memset(&session->room, 0, sizeof(session->room));
+    session->placementUndoAvailable = false;
     session->networkMode = MATCH_NETWORK_NONE;
     session->connectionStatus = MATCH_CONNECTION_LOCAL;
     session->ready = true;
@@ -1055,6 +1057,7 @@ void matchSessionShutdown(struct MatchSession *session)
         netplayDestroy(session->room.gallery);
     }
     memset(&session->room, 0, sizeof(session->room));
+    session->placementUndoAvailable = false;
     session->networkMode = MATCH_NETWORK_NONE;
     session->connectionStatus = MATCH_CONNECTION_LOCAL;
     session->ready = true;
@@ -1989,6 +1992,30 @@ bool matchSessionRespondToPendingTradeOffer(struct MatchSession *session, bool a
     return true;
 }
 
+bool matchSessionCanUndoPlacement(const struct MatchSession *session)
+{
+    return session && session->placementUndoAvailable && session->matchStarted &&
+           !matchSessionIsNetplay(session) && !gameHasWinner(&session->map) &&
+           !session->pendingTradeOfferActive && !uiIsDiceRolling() &&
+           session->beforePlacement.currentPlayer == session->map.currentPlayer &&
+           matchSessionLocalCanActOnCurrentDecision(session) &&
+           session->placementHash == mapComputeSnapshotHash(&session->map);
+}
+
+bool matchSessionUndoPlacement(struct MatchSession *session)
+{
+    if (!matchSessionCanUndoPlacement(session))
+    {
+        return false;
+    }
+    session->placementUndoAvailable = false;
+    session->map = session->beforePlacement;
+    matchSessionRefreshStateHash(session);
+    uiRevertPlacementFeedback(&session->map);
+    uiPushGameLogForPlayer("Placement undone.", UI_NOTIFICATION_NEUTRAL, session->map.currentPlayer);
+    return true;
+}
+
 bool matchSessionSubmitAction(struct MatchSession *session,
                               const struct GameAction *action,
                               const struct GameActionContext *context,
@@ -2023,6 +2050,20 @@ bool matchSessionSubmitAction(struct MatchSession *session,
                 session->localTurn++;
             }
             matchSessionRefreshStateHash(session);
+            // Any other committed action ends the undo window, even if it leaves the map unchanged.
+            const bool placement = action->type == GAME_ACTION_PLACE_ROAD ||
+                                   action->type == GAME_ACTION_PLACE_SETTLEMENT ||
+                                   action->type == GAME_ACTION_PLACE_CITY;
+            session->placementUndoAvailable = placement && !gameHasWinner(&session->map) &&
+                beforeMap.currentPlayer == session->map.currentPlayer &&
+                beforeMap.setupStep == session->map.setupStep &&
+                actor >= PLAYER_RED && actor <= PLAYER_BLACK && actor == beforeMap.currentPlayer &&
+                beforeMap.players[actor].controlMode == PLAYER_CONTROL_HUMAN;
+            if (session->placementUndoAvailable)
+            {
+                session->beforePlacement = beforeMap;
+                session->placementHash = session->stateHash;
+            }
             show_action_feedback(session, actor, action, authoritativeResultPtr, &beforeMap, &session->map);
         }
         return applied;

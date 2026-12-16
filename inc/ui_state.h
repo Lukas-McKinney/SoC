@@ -139,6 +139,7 @@ bool uiIsPlayerNotificationDismissing(enum PlayerType player, int index);
 float uiGetPlayerNotificationDismissProgress(enum PlayerType player, int index);
 int uiGetCurrentTurnResourceGain(enum ResourceType resource);
 
+void uiRevertPlacementFeedback(const struct Map *map);
 void uiRecordRoadPlacement(int ax, int ay, int bx, int by);
 float uiGetRoadPlacementPopAmount(int ax, int ay, int bx, int by);
 

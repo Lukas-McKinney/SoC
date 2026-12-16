@@ -39,6 +39,7 @@ static void ConfigureLocalMatch(struct MatchSession *session, const struct MainM
         }
     }
 
+    gameApplySeatControlModes(&session->map);
     if (config->primaryHumanColor >= PLAYER_RED &&
         config->primaryHumanColor <= PLAYER_BLACK &&
         session->map.players[config->primaryHumanColor].controlMode == PLAYER_CONTROL_HUMAN)

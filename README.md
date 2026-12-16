@@ -6,6 +6,8 @@ Raylib-based Settlers of Catan prototype with procedural board rendering, playab
 
 Press **F5** to save a local game. Choose **Continue game** or press **F6** on the main menu for manual saves, autosaves and backups. See [local saves and recovery](docs/local-saves.md).
 
+Hover over a legal build site to preview it. Right-click to cancel an optional build. In local play, **Ctrl+Z** or **Cmd+Z** reverses your last road, settlement or city while the decision is still yours. A turn change, trade response, roll, card draw, steal, win or reload ends the undo window. Required setup and free-road placements still need to be completed.
+
 Use `./settlers --balanced` for separated 6 and 8 tokens. Press F9 during local or hosted play to copy the layout, then use `./settlers --board v1-balanced-123` with that code. See [board layouts and the 1,000-seed comparison](docs/board-layouts.md).
 
 ## Current Status

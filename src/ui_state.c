@@ -1263,6 +1263,22 @@ int uiGetCurrentTurnResourceGain(enum ResourceType resource)
     return gCurrentTurnResourceGain[resource];
 }
 
+void uiRevertPlacementFeedback(const struct Map *map)
+{
+    const enum PlayerType player = map->currentPlayer;
+    if (gPlayerDeltaTrackerInitialized && player == gTrackedCurrentPlayer)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            gCurrentTurnResourceGain[i] += map->players[player].resources[i] - gTrackedPlayerResources[player][i];
+        }
+    }
+    snapshot_player_delta_state(map);
+    memset(gPlayerNotifications[player], 0, sizeof(gPlayerNotifications[player]));
+    gLastRoadPlacementTime = -1.0;
+    gLastStructurePlacementTime = -1.0;
+}
+
 void uiRecordRoadPlacement(int ax, int ay, int bx, int by)
 {
     gLastRoadAx = ax;
