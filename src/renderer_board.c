@@ -152,7 +152,8 @@ Camera2D GetBoardCamera(void)
     const float left = log.x + log.width + 10;
     const float right = resources.x - 10;
     const float top = GetBoardNoticeBounds().y + 6;
-    const float bottom = GetScreenHeight() - 12;
+    // Keep the ports clear of raised cards without shifting the board on a draw.
+    const float bottom = GetDevelopmentHandArea().y - 6;
     const float widthScale = (right - left) / (7 * sqrtf(3) * BOARD_HEX_RADIUS);
     const float heightScale = (bottom - top) / (11 * BOARD_HEX_RADIUS);
     return (Camera2D){

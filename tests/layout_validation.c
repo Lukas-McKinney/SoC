@@ -1,3 +1,4 @@
+#include "renderer_internal.h"
 #include "ai_controller.h"
 #include "renderer.h"
 #include "renderer_ui.h"
@@ -24,6 +25,16 @@ static void check_controls(void)
             assert(!CheckCollisionRecs(r, controls[k]));
         }
     }
+    // Even a raised card extends 162 pixels above the bottom edge.
+    const Camera2D camera = GetBoardCamera();
+    for (int i = 0; i < PORT_VISUAL_COUNT; i++)
+    {
+        const Vector2 world = AxialToWorld(kPorts[i].oceanCoord, camera.target, BOARD_HEX_RADIUS);
+        const Vector2 port = GetWorldToScreen2D(world, camera);
+        const float bottom = port.y + BOARD_HEX_RADIUS * camera.zoom;
+        assert(bottom < GetScreenHeight() - 162);
+        assert(bottom < controls[4].y);
+    }
     assert(!CheckCollisionRecs(GetTradeModalBounds(), controls[0]));
     assert(!CheckCollisionRecs(GetPlayerTradeModalBounds(), controls[1]));
     assert(!CheckCollisionRecs(GetRollDiceButtonBounds(), GetEndTurnButtonBounds()));
@@ -40,23 +51,26 @@ static void check_controls(void)
     }
 }
 
-static void check_hand(const struct Map *map)
+static void check_hand(const struct Map *map, int stacks)
 {
     bool seen[DEVELOPMENT_CARD_COUNT] = {false};
-    for (int x = 0; x < GetScreenWidth(); x += 16)
+    for (int y = 16; y <= 150; y += 24)
     {
-        SetMousePosition(x, GetScreenHeight() - 70);
-        enum DevelopmentCardType type;
-        if (GetHoveredDevelopmentHandCard(map, &type))
+        for (int x = 0; x < GetScreenWidth(); x += 16)
         {
-            seen[type] = true;
-            assert(!CheckCollisionPointRec(GetMousePosition(), GetBuildPanelBounds()));
-            assert(!CheckCollisionPointRec(GetMousePosition(), GetTurnPanelBounds()));
+            SetMousePosition(x, GetScreenHeight() - y);
+            enum DevelopmentCardType type;
+            if (GetHoveredDevelopmentHandCard(map, &type))
+            {
+                seen[type] = true;
+                assert(!CheckCollisionPointRec(GetMousePosition(), GetBuildPanelBounds()));
+                assert(!CheckCollisionPointRec(GetMousePosition(), GetTurnPanelBounds()));
+            }
         }
     }
     for (int i = 0; i < DEVELOPMENT_CARD_COUNT; i++)
     {
-        assert(seen[i]);
+        assert(seen[i] == (i < stacks));
     }
     SetMousePosition(0, 0);
 }
@@ -135,7 +149,14 @@ int main(int argc, char **argv)
                 assert(fabsf(panel.x + panel.width - anchor.x - anchor.width) < 0.01f);
                 assert(fabsf(panel.y + panel.height - anchor.y - anchor.height) < 0.01f);
             }
-            check_hand(&session.map);
+            check_hand(&session.map, DEVELOPMENT_CARD_COUNT);
+            const struct PlayerState fullHand = *player;
+            for (int j = 0; j < DEVELOPMENT_CARD_COUNT; j++)
+            {
+                player->developmentCards[j] = j == 0;
+            }
+            check_hand(&session.map, 1);
+            *player = fullHand;
             BeginDrawing();
             ClearBackground(RAYWHITE);
             DrawMap(&session.map);

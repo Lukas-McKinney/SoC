@@ -154,11 +154,12 @@ Rectangle GetThiefVictimModalBounds(void)
 }
 
 // Reserve the raised hand between the awards and the turn controls.
-static Rectangle HandArea(void)
+Rectangle GetDevelopmentHandArea(void)
 {
     const float left = UiScaled(248);
     const float right = GetTurnPanelBounds().x - UiScaled(12);
-    return (Rectangle){left, GetScreenHeight() - 166, right - left, 166};
+    const float height = fmaxf(166, UiScaled(182) + UiScaled(24));
+    return (Rectangle){left, GetScreenHeight() - height, right - left, height};
 }
 
 Rectangle GetBuildPanelBounds(void)
@@ -171,18 +172,14 @@ Rectangle GetBuildPanelBounds(void)
     const float panelHeight = closedHeight + (openHeight - closedHeight) * uiGetBuildPanelOpenAmount();
     const float margin = UiScaled(24.0f);
     const Rectangle trade = GetPlayerTradeButtonBounds();
-    const Rectangle hand = HandArea();
+    const Rectangle hand = GetDevelopmentHandArea();
     const float bottom = GetScreenHeight() - margin;
     // Choose the anchor once for the full footprint, independent of animation progress.
     if (bottom - openHeight >= trade.y + trade.height + UiScaled(10))
     {
         return (Rectangle){GetScreenWidth() - margin - panelWidth, bottom - panelHeight, panelWidth, panelHeight};
     }
-    // Allow the hand to fan at its tighter spacing before moving above it.
-    const float handWidth = 146 + (DEVELOPMENT_CARD_COUNT - 1) * 70;
-    const bool compact = hand.width < handWidth + openWidth + UiScaled(12);
-    const float y = (compact ? hand.y - UiScaled(12) : bottom) - panelHeight;
-    return (Rectangle){hand.x + hand.width - panelWidth, y, panelWidth, panelHeight};
+    return (Rectangle){hand.x + hand.width - panelWidth, bottom - panelHeight, panelWidth, panelHeight};
 }
 
 Rectangle GetBuildPanelHeaderBounds(void)

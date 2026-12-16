@@ -187,7 +187,7 @@ static int BuildDevelopmentHandLayout(const struct Map *map, struct DevelopmentH
         return 0;
     }
 
-    const Rectangle hand = HandArea();
+    const Rectangle hand = GetDevelopmentHandArea();
     const Rectangle build = GetBuildPanelBounds();
     const float safeLeft = hand.x;
     const float safeRight = build.y + build.height > hand.y ? fminf(build.x - UiScaled(12), hand.x + hand.width) : hand.x + hand.width;
@@ -198,6 +198,17 @@ static int BuildDevelopmentHandLayout(const struct Map *map, struct DevelopmentH
     }
 
     float cardWidth = cardCount >= 4 ? 146.0f : 156.0f;
+    if (availableWidth < cardWidth + (cardCount - 1) * 70)
+    {
+        const float width = fminf(availableWidth, 240);
+        for (int i = 0; i < cardCount; i++)
+        {
+            cards[i].compact = true;
+            cards[i].rotation = 0;
+            cards[i].bounds = (Rectangle){safeRight - width, GetScreenHeight() - 8 - (cardCount - i) * 30, width, 27};
+        }
+        return cardCount;
+    }
     const float cardHeight = 202.0f;
     if (cardWidth > availableWidth - 12.0f)
     {
@@ -205,18 +216,7 @@ static int BuildDevelopmentHandLayout(const struct Map *map, struct DevelopmentH
     }
 
     float step = cardCount > 1 ? (availableWidth - cardWidth) / (float)(cardCount - 1) : 0.0f;
-    if (step < 70.0f)
-    {
-        step = 70.0f;
-    }
-    if (step > 82.0f)
-    {
-        step = 82.0f;
-    }
-    if (cardCount > 1 && cardWidth + step * (float)(cardCount - 1) > availableWidth)
-    {
-        step = (availableWidth - cardWidth) / (float)(cardCount - 1);
-    }
+    step = fminf(step, 82.0f);
 
     const float totalWidth = cardWidth + step * (float)(cardCount - 1);
     const float centerX = fminf(safeRight - totalWidth * 0.5f, fmaxf(GetScreenWidth() * 0.5f, safeLeft + totalWidth * 0.5f));
@@ -229,6 +229,7 @@ static int BuildDevelopmentHandLayout(const struct Map *map, struct DevelopmentH
         const float normalized = mid > 0.0f ? offset / mid : 0.0f;
         const float arcLift = (1.0f - fabsf(normalized)) * 8.0f + (cardCount == 1 ? 8.0f : 0.0f);
 
+        cards[i].compact = false;
         cards[i].rotation = 0.0f;
         cards[i].bounds = (Rectangle){
             centerX + offset * step - cardWidth * 0.5f,
@@ -240,8 +241,13 @@ static int BuildDevelopmentHandLayout(const struct Map *map, struct DevelopmentH
     return cardCount;
 }
 
-static Rectangle DevelopmentHandHitBounds(Rectangle bounds)
+static Rectangle DevelopmentHandHitBounds(struct DevelopmentHandCard card)
 {
+    const Rectangle bounds = card.bounds;
+    if (card.compact)
+    {
+        return bounds;
+    }
     return (Rectangle){
         bounds.x,
         bounds.y - 34.0f,

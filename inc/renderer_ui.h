@@ -61,6 +61,7 @@ void DrawTurnPanel(const struct Map *map);
 void DrawVictoryOverlay(const struct Map *map);
 
 Rectangle GetBoardNoticeBounds(void);
+Rectangle GetDevelopmentHandArea(void);
 int GetGameLogVisibleRows(void);
 Rectangle GetGameLogBounds(void);
 Rectangle GetGameLogBackToTopButtonBounds(void);

@@ -26,6 +26,7 @@ struct DevelopmentHandCard
     Rectangle bounds;
     float rotation;
     bool playable;
+    bool compact;
 };
 
 static struct ButtonAnimationState gRollDiceButtonAnimation = {0};
@@ -62,7 +63,7 @@ static int BuildWrappedUiLines(const char *message, int fontSize, int maxWidth, 
 static int FitUiTextFontSize(const char *text, int preferredFontSize, int minFontSize, int maxWidth);
 static int BuildWrappedUiLinesFitted(const char *message, int preferredFontSize, int minFontSize, int maxWidth, char lines[][96], int maxLines, int *outFontSize);
 static int DrawWrappedUiTextBlock(const char *message, float x, float y, int fontSize, int maxWidth, float lineHeight, Color color);
-static Rectangle DevelopmentHandHitBounds(Rectangle bounds);
+static Rectangle DevelopmentHandHitBounds(struct DevelopmentHandCard card);
 static void DrawAwardCard(Rectangle bounds, const char *title, const char *subtitle, const char *detail, enum PlayerType owner, Color accent);
 static void BuildVictoryHeadline(const struct Map *map, enum PlayerType winner, char *buffer, size_t bufferSize);
 static void BuildVictorySubheadline(const struct Map *map, enum PlayerType winner, char *buffer, size_t bufferSize);
@@ -1331,7 +1332,7 @@ bool GetHoveredDevelopmentHandCard(const struct Map *map, enum DevelopmentCardTy
 
     for (int i = cardCount - 1; i >= 0; i--)
     {
-        if (PointInRotatedRectangle(mouse, DevelopmentHandHitBounds(cards[i].bounds), cards[i].rotation))
+        if (PointInRotatedRectangle(mouse, DevelopmentHandHitBounds(cards[i]), cards[i].rotation))
         {
             if (type != NULL)
             {
@@ -1364,7 +1365,7 @@ void DrawDevelopmentHand(const struct Map *map)
 
     for (int i = cardCount - 1; i >= 0; i--)
     {
-        if (PointInRotatedRectangle(mouse, DevelopmentHandHitBounds(cards[i].bounds), cards[i].rotation))
+        if (PointInRotatedRectangle(mouse, DevelopmentHandHitBounds(cards[i]), cards[i].rotation))
         {
             hoveredIndex = i;
             break;
@@ -1383,6 +1384,14 @@ void DrawDevelopmentHand(const struct Map *map)
                 continue;
             }
 
+            if (cards[i].compact)
+            {
+                const Color accent = DevelopmentCardAccent(cards[i].type);
+                DrawRectangleRounded(card, 0.2f, 4, hovered ? ColorBrightness(accent, 0.15f) : accent);
+                const char *label = TextFormat("%dx %s", cards[i].count, DevelopmentCardTitle(cards[i].type));
+                DrawLeftUiTextFitted(label, card, 6, 16, 11, 0, RAYWHITE);
+                continue;
+            }
             if (hovered)
             {
                 card.y -= 34.0f;
@@ -1903,7 +1912,8 @@ static float GameplayUiScale(void)
         scale = 1.36f;
     }
 
-    // Leave room for both side panels and the trade buttons at 720p.
+    // Leave space for a compact hand between the awards and Build.
+    scale = fminf(scale, fmaxf(0.87f, GetScreenWidth() / 1160.0f));
     return fminf(scale, fmaxf(0.87f, GetScreenHeight() / 816.0f));
 }
 
