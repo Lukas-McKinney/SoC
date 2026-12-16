@@ -122,7 +122,7 @@ static bool apply_place_city(struct Map *map, const struct GameAction *action)
     return true;
 }
 
-static bool apply_steal_random_resource(struct Map *map, const struct GameAction *action, struct GameActionResult *result)
+static bool apply_steal_random_resource(struct Map *map, const struct GameAction *action, struct GameActionResult *result, uint32_t *state)
 {
     enum ResourceType stolenResource = RESOURCE_WOOD;
 
@@ -131,7 +131,7 @@ static bool apply_steal_random_resource(struct Map *map, const struct GameAction
         return false;
     }
 
-    if (!gameStealRandomResourceDetailed(map, action->player, &stolenResource))
+    if (!gameStealWithRandomState(map, action->player, &stolenResource, state))
     {
         return false;
     }
@@ -155,6 +155,11 @@ struct GameActionContext gameActionDefaultContext(void)
 }
 
 bool gameApplyAction(struct Map *map, const struct GameAction *action, const struct GameActionContext *context, struct GameActionResult *result)
+{
+    return gameApplyLocalAction(map, action, context, result, NULL);
+}
+
+bool gameApplyLocalAction(struct Map *map, const struct GameAction *action, const struct GameActionContext *context, struct GameActionResult *result, uint32_t *state)
 {
     init_result(result);
     if (map == NULL || action == NULL)
@@ -217,7 +222,7 @@ bool gameApplyAction(struct Map *map, const struct GameAction *action, const str
         return true;
 
     case GAME_ACTION_STEAL_RANDOM_RESOURCE:
-        if (!apply_steal_random_resource(map, action, result))
+        if (!apply_steal_random_resource(map, action, result, state))
         {
             return false;
         }

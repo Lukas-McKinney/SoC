@@ -182,6 +182,17 @@ void uiBeginMatch(void)
     gCurrentMatchResultCommitted = false;
 }
 
+void uiResumeMatch(int lastRoll)
+{
+    uiResetForNewGame();
+    uiBeginMatch();
+    gBoardCreationAnimationStartTime = -2.0;
+    if (lastRoll >= 2 && lastRoll <= 12)
+    {
+        choose_canonical_dice_faces(lastRoll, &gDisplayedDieA, &gDisplayedDieB);
+    }
+}
+
 static void reset_ui_state(bool resetTheme)
 {
     gCommittedTotalPlaytimeSeconds += current_match_elapsed_seconds();
@@ -944,7 +955,10 @@ unsigned long long uiGetTotalLosses(void)
 
 void uiStartDiceRollAnimation(void)
 {
-    const int rolledTotal = GetRandomValue(1, 6) + GetRandomValue(1, 6);
+    struct MatchSession *session = matchSessionGetActiveMutable();
+    uint32_t *state = session && !matchSessionIsNetplay(session) ? &session->localRandom : NULL;
+    const int rolledTotal = state ? gameRollDie(state) + gameRollDie(state)
+                                  : GetRandomValue(1, 6) + GetRandomValue(1, 6);
 
     gDiceRolling = true;
     gDiceRollAnimationSubmitsAction = true;

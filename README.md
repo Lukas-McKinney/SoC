@@ -4,6 +4,8 @@ Raylib-based Settlers of Catan prototype with procedural board rendering, playab
 
 ## v0.3.0 development
 
+Press **F5** to save a local game. Choose **Continue game** or press **F6** on the main menu for manual saves, autosaves and backups. See [local saves and recovery](docs/local-saves.md).
+
 Use `./settlers --balanced` for separated 6 and 8 tokens. Press F9 during local or hosted play to copy the layout, then use `./settlers --board v1-balanced-123` with that code. See [board layouts and the 1,000-seed comparison](docs/board-layouts.md).
 
 ## Current Status

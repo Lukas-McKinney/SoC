@@ -317,19 +317,21 @@ static void apply_lobby_state_info(struct MatchSession *session, const struct Ne
     gameApplySeatControlModes(&session->map);
 }
 
+static bool random_seed(uint32_t *seed)
+{
+#ifdef _WIN32
+    return BCryptGenRandom(NULL, (unsigned char *)seed, sizeof(*seed), BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+#else
+    return RAND_bytes((unsigned char *)seed, sizeof(*seed)) == 1;
+#endif
+}
+
 static bool prepare_board(struct MatchSession *session, struct MapSetupConfig *setup)
 {
     struct BoardLayout layout = session->layout;
-    if (!session->fixedLayout)
+    if (!session->fixedLayout && !random_seed(&layout.seed))
     {
-#ifdef _WIN32
-        if (BCryptGenRandom(NULL, (unsigned char *)&layout.seed, sizeof(layout.seed), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
-#else
-        if (RAND_bytes((unsigned char *)&layout.seed, sizeof(layout.seed)) != 1)
-#endif
-        {
-            return false;
-        }
+        return false;
     }
     if (!mapCreateSeededSetup(setup, &layout))
     {
@@ -347,7 +349,14 @@ static bool prepare_board(struct MatchSession *session, struct MapSetupConfig *s
 bool matchSessionNewLocalBoard(struct MatchSession *session)
 {
     struct MapSetupConfig setup;
-    return session && prepare_board(session, &setup) && setupMapFromConfig(&session->map, &setup);
+    uint32_t seed;
+    if (!session || !random_seed(&seed) || !prepare_board(session, &setup) || !setupMapFromConfig(&session->map, &setup))
+    {
+        return false;
+    }
+    session->localRandom = seed;
+    session->localTurn = 1;
+    return true;
 }
 
 static bool build_match_init_info(struct MatchSession *session, struct NetplayMatchInitInfo *info)
@@ -2004,9 +2013,13 @@ bool matchSessionSubmitAction(struct MatchSession *session,
             authoritativeResultPtr = &localResult;
         }
 
-        applied = gameApplyAction(&session->map, action, context, authoritativeResultPtr);
+        applied = gameApplyLocalAction(&session->map, action, context, authoritativeResultPtr, &session->localRandom);
         if (applied)
         {
+            if (action->type == GAME_ACTION_END_TURN)
+            {
+                session->localTurn++;
+            }
             matchSessionRefreshStateHash(session);
             show_action_feedback(session, actor, action, authoritativeResultPtr, &beforeMap, &session->map);
         }

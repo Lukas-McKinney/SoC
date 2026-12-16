@@ -32,6 +32,7 @@ enum UiSettingsConfirmAction {
 void initUiState(void);
 void uiResetForNewGame(void);
 void uiBeginMatch(void);
+void uiResumeMatch(int lastRoll);
 void updateUiState(struct Map *map);
 void handleUiGlobalInput(void);
 

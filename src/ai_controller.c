@@ -2187,8 +2187,11 @@ static bool handle_ai_roll(struct Map *map)
 
     if (uiGetAiSpeedSetting() >= 10)
     {
-        const int dieA = GetRandomValue(1, 6);
-        const int dieB = GetRandomValue(1, 6);
+        struct MatchSession *session = matchSessionGetActiveMutable();
+        uint32_t *state = session && &session->map == map && !matchSessionIsNetplay(session)
+                              ? &session->localRandom : NULL;
+        const int dieA = state ? gameRollDie(state) : GetRandomValue(1, 6);
+        const int dieB = state ? gameRollDie(state) : GetRandomValue(1, 6);
         debugLog("AI", "roll instant player=%d dice=%d+%d total=%d",
                  player,
                  dieA,

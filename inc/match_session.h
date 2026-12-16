@@ -66,6 +66,8 @@ struct MatchRoom
 
 struct MatchSession
 {
+    uint32_t localRandom;
+    uint32_t localTurn;
     struct BoardLayout layout;
     bool fixedLayout;
     bool layoutAvailable;

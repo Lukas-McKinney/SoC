@@ -10,6 +10,7 @@
 #include "relay_invite.h"
 #include "localization.h"
 #include "main_menu.h"
+#include "local_save.h"
 #include "map.h"
 #include "match_session.h"
 #include "renderer.h"
@@ -72,6 +73,7 @@ static bool gNetplayLobbyRevealEndpoint = false;
 /* Keep launch/bootstrap helpers file-local while keeping the main loop readable. */
 #include "soc_launch.inc"
 #include "soc_room.inc"
+#include "soc_saves.inc"
 
 int main(int argc, char **argv)
 {
@@ -110,6 +112,11 @@ int main(int argc, char **argv)
     aiResetController();
     enum AppScreen appScreen = APP_SCREEN_MAIN_MENU;
     bool shouldQuit = false;
+    bool pickerOpen = false;
+    char descriptions[SLOT_COUNT][128] = {0};
+    const char *labels[SLOT_COUNT] = {0};
+    bool available[SLOT_COUNT] = {0};
+    uint32_t savedHash = 0;
     bool hasLocalLobbyConfig = false;
     struct MainMenuLobbyConfig localLobbyConfig;
     enum AiDifficulty aiDifficulty = MainMenuGetAiDifficulty();
@@ -190,7 +197,43 @@ int main(int argc, char **argv)
         const bool chatting = appScreen != APP_SCREEN_MAIN_MENU && HandleRoomKeys(&session);
         if (appScreen == APP_SCREEN_MAIN_MENU)
         {
-            switch (HandleMainMenuInput())
+            if (pickerOpen)
+            {
+                if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_F6))
+                {
+                    pickerOpen = false;
+                }
+                for (int i = 0; pickerOpen && i < SLOT_COUNT; i++)
+                {
+                    if (available[i] && (Clicked(SaveRow(i)) || IsKeyPressed(KEY_ONE + i)))
+                    {
+                        if (localSaveLoad(&session, SavePath(i)))
+                        {
+                            RestoreLobbyConfig(&localLobbyConfig, &session);
+                            aiDifficulty = localLobbyConfig.aiDifficulty;
+                            hasLocalLobbyConfig = true;
+                            savedHash = session.stateHash;
+                            aiResetController();
+                            appScreen = APP_SCREEN_GAME;
+                            pickerOpen = false;
+                        }
+                        else
+                        {
+                            snprintf(descriptions[i], sizeof(descriptions[i]), "Could not load save");
+                        }
+                    }
+                }
+            }
+            else if (IsKeyPressed(KEY_F6) || Clicked(ContinueButton()))
+            {
+                pickerOpen = true;
+                for (int i = 0; i < SLOT_COUNT; i++)
+                {
+                    DescribeSave(i, descriptions[i], sizeof(descriptions[i]), &available[i]);
+                    labels[i] = descriptions[i];
+                }
+            }
+            else switch (HandleMainMenuInput())
             {
             case MAIN_MENU_ACTION_START_GAME:
                 if (!matchSessionNewLocalBoard(&session))
@@ -202,6 +245,8 @@ int main(int argc, char **argv)
                 hasLocalLobbyConfig = true;
                 aiDifficulty = localLobbyConfig.aiDifficulty;
                 ConfigureLocalMatch(&session, &localLobbyConfig);
+                matchSessionRefreshStateHash(&session);
+                savedHash = session.stateHash;
                 aiResetController();
                 uiResetForNewGame();
                 uiBeginMatch();
@@ -393,7 +438,12 @@ int main(int argc, char **argv)
             updateUiState(&session.map);
             if (!matchSessionIsNetplay(&session))
             {
-                gameHandleInactivityTimeout(&session.map);
+                const enum PlayerType before = session.map.currentPlayer;
+                gameHandleInactivityTimeout(&session.map, &session.localRandom);
+                if (before != session.map.currentPlayer)
+                {
+                    session.localTurn++;
+                }
             }
 
             const bool aiControlledDecision = matchSessionShouldRunAi(&session) && aiControlsActiveDecision(&session.map);
@@ -497,6 +547,8 @@ int main(int argc, char **argv)
 
                 aiDifficulty = localLobbyConfig.aiDifficulty;
                 ConfigureLocalMatch(&session, &localLobbyConfig);
+                matchSessionRefreshStateHash(&session);
+                savedHash = session.stateHash;
                 aiResetController();
                 uiResetForNewGame();
                 uiBeginMatch();
@@ -518,6 +570,28 @@ int main(int argc, char **argv)
             }
 
             matchSessionRefreshStateHash(&session);
+            if (appScreen == APP_SCREEN_GAME && !matchSessionIsNetplay(&session) && !gameHasWinner(&session.map))
+            {
+                if (IsKeyPressed(KEY_F5))
+                {
+                    if (localSaveWrite(&session, SavePath(MANUAL)))
+                    {
+                        uiShowCenteredStatus("Game saved. Continue from the main menu.", UI_NOTIFICATION_POSITIVE);
+                    }
+                    else
+                    {
+                        uiShowCenteredWarning(uiIsDiceRolling() ? "Finish rolling before saving." : "Could not save game.");
+                    }
+                }
+                if (!uiIsDiceRolling() && session.stateHash != savedHash)
+                {
+                    if (!localSaveWrite(&session, SavePath(AUTOMATIC)))
+                    {
+                        uiShowCenteredWarning("Autosave failed. Check storage and press F5 to save.");
+                    }
+                    savedHash = session.stateHash;
+                }
+            }
         }
 
         BeginDrawing();
@@ -525,6 +599,7 @@ int main(int argc, char **argv)
         if (appScreen == APP_SCREEN_MAIN_MENU)
         {
             DrawMainMenu();
+            DrawSavePicker(pickerOpen, labels, available);
         }
         else if (appScreen == APP_SCREEN_NETPLAY_LOBBY)
         {

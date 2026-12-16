@@ -422,7 +422,30 @@ void gameMoveThief(struct Map *map, int tileId)
            map->awaitingThiefVictimSelection ? 1 : 0);
 }
 
+// The local stream belongs to the save, never to the public board or network snapshot.
+static uint32_t next_random(uint32_t *state)
+{
+  if (!state)
+  {
+    return (uint32_t)rand();
+  }
+  uint32_t z = (*state += 0x9e3779b9u);
+  z = (z ^ (z >> 16)) * 0x85ebca6bu;
+  z = (z ^ (z >> 13)) * 0xc2b2ae35u;
+  return z ^ (z >> 16);
+}
+
+int gameRollDie(uint32_t *state)
+{
+  return 1 + next_random(state) % 6;
+}
+
 bool gameStealRandomResourceDetailed(struct Map *map, enum PlayerType victim, enum ResourceType *stolenResourceOut)
+{
+  return gameStealWithRandomState(map, victim, stolenResourceOut, NULL);
+}
+
+bool gameStealWithRandomState(struct Map *map, enum PlayerType victim, enum ResourceType *stolenResourceOut, uint32_t *state)
 {
   int totalCards = 0;
 
@@ -442,7 +465,7 @@ bool gameStealRandomResourceDetailed(struct Map *map, enum PlayerType victim, en
   }
 
   {
-    int pick = rand() % totalCards;
+    int pick = next_random(state) % totalCards;
     for (int resource = RESOURCE_WOOD; resource <= RESOURCE_STONE; resource++)
     {
       pick -= map->players[victim].resources[resource];
@@ -501,7 +524,7 @@ void gameEndTurn(struct Map *map)
   }
 }
 
-void gameHandleInactivityTimeout(struct Map *map)
+void gameHandleInactivityTimeout(struct Map *map, uint32_t *state)
 {
   const double INACTIVITY_TIMEOUT_SECONDS = 300.0;
   
@@ -530,7 +553,7 @@ void gameHandleInactivityTimeout(struct Map *map)
     else if (gameCanRollDice(map))
     {
       debugLog("GAME", "Player %d timed out without rolling, auto-rolling", map->currentPlayer);
-      int diceRoll = (rand() % 6 + 1) + (rand() % 6 + 1);
+      int diceRoll = gameRollDie(state) + gameRollDie(state);
       gameRollDice(map, diceRoll);
       map->turnStartTime = GetTime();
     }
