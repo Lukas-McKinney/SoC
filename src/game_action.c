@@ -156,10 +156,10 @@ struct GameActionContext gameActionDefaultContext(void)
 
 bool gameApplyAction(struct Map *map, const struct GameAction *action, const struct GameActionContext *context, struct GameActionResult *result)
 {
-    return gameApplyLocalAction(map, action, context, result, NULL);
+    return gameApplyActionWithRandomState(map, action, context, result, NULL);
 }
 
-bool gameApplyLocalAction(struct Map *map, const struct GameAction *action, const struct GameActionContext *context, struct GameActionResult *result, uint32_t *state)
+bool gameApplyActionWithRandomState(struct Map *map, const struct GameAction *action, const struct GameActionContext *context, struct GameActionResult *result, uint32_t *state)
 {
     init_result(result);
     if (map == NULL || action == NULL)

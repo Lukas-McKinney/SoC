@@ -439,7 +439,7 @@ int main(int argc, char **argv)
             if (!matchSessionIsNetplay(&session))
             {
                 const enum PlayerType before = session.map.currentPlayer;
-                gameHandleInactivityTimeout(&session.map, &session.localRandom);
+                gameHandleInactivityTimeout(&session.map, &session.privateRandom);
                 if (before != session.map.currentPlayer)
                 {
                     session.localTurn++;
@@ -592,6 +592,12 @@ int main(int argc, char **argv)
                     savedHash = session.stateHash;
                 }
             }
+        }
+
+        if (appScreen == APP_SCREEN_GAME && session.networkMode == MATCH_NETWORK_PRIVATE_HOST &&
+            session.matchStarted && !matchSessionAutosaveHost(&session, HostSavePath(true)))
+        {
+            uiShowCenteredWarning("Host autosave failed. Check storage and press F7 to save.");
         }
 
         BeginDrawing();
@@ -1054,7 +1060,7 @@ static void DrawNetplayLobby(const struct MatchSession *session)
     }
     else if (matchSessionIsHost(session) && !hostCanStart)
     {
-        DrawUiText("Shift-click to choose a color. All human players must be ready.", panel.x + 26.0f, aiDifficultyButton.y - 32.0f, 16, bodyColor);
+        DrawUiText("Shift-click for color. Ready all seats. F8 loads a checkpoint. F10 loads autosave.", panel.x + 26.0f, aiDifficultyButton.y - 32.0f, 16, bodyColor);
     }
 
     else if (!session->isHost && !session->room.watching)

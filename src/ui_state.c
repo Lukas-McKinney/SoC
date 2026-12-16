@@ -956,7 +956,7 @@ unsigned long long uiGetTotalLosses(void)
 void uiStartDiceRollAnimation(void)
 {
     struct MatchSession *session = matchSessionGetActiveMutable();
-    uint32_t *state = session && !matchSessionIsNetplay(session) ? &session->localRandom : NULL;
+    uint32_t *state = session && session->isHost ? &session->privateRandom : NULL;
     const int rolledTotal = state ? gameRollDie(state) + gameRollDie(state)
                                   : GetRandomValue(1, 6) + GetRandomValue(1, 6);
 

@@ -283,8 +283,23 @@ static bool test_room_recovery(void)
     }
     char checkpoint[80];
     snprintf(checkpoint, sizeof(checkpoint), "test-host-%u-%llu.save", port, (unsigned long long)now_ms());
+    ASSERT_FALSE(matchSessionAutosaveHost(&client, checkpoint));
     ASSERT_TRUE(matchSessionWriteCheckpoint(&host, checkpoint));
+    const uint32_t layoutSeed = host.layout.seed;
+    const uint32_t savedRandom = host.privateRandom;
+    const int nextDie = gameRollDie(&host.privateRandom);
+    host.privateRandom = savedRandom;
+    host.pendingTradeOfferActive = true;
+    ASSERT_FALSE(matchSessionWriteCheckpoint(&host, checkpoint));
+    host.pendingTradeOfferActive = false;
+    host.map.players[PLAYER_BLUE].resources[RESOURCE_WOOD] = 3;
+    matchSessionRefreshStateHash(&host);
+    ASSERT_TRUE(matchSessionAutosaveHost(&host, checkpoint));
+    ASSERT_EQ_INT(host.stateHash, host.room.checkpointHash);
     matchSessionShutdown(&host);
+    host.privateRandom = 0;
+    host.layout.seed = 0;
+    host.layoutAvailable = false;
     for (int i = 0; i < 50 && client.ready; i++)
     {
         matchSessionUpdate(&client);
@@ -295,7 +310,17 @@ static bool test_room_recovery(void)
     matchSessionConfigurePrivateHost(&host, PLAYER_BLUE);
     configure_two_player_relay_host(&host);
     ASSERT_TRUE(matchSessionOpenPrivateHost(&host, port));
+    // A stranger occupying the original color in the new lobby cannot claim its hand.
+    host.remotePeerForPlayer[PLAYER_RED] = 0;
+    memset(host.room.owners[PLAYER_RED], 42, 16);
+    ASSERT_FALSE(matchSessionRestoreCheckpoint(&host, checkpoint));
+    ASSERT_FALSE(host.matchStarted);
+    host.remotePeerForPlayer[PLAYER_RED] = -1;
     ASSERT_TRUE(matchSessionRestoreCheckpoint(&host, checkpoint));
+    ASSERT_TRUE(host.layoutAvailable && host.layout.seed == layoutSeed);
+    ASSERT_TRUE(host.privateRandom == savedRandom);
+    ASSERT_EQ_INT(nextDie, gameRollDie(&host.privateRandom));
+    ASSERT_EQ_INT(3, host.map.players[PLAYER_BLUE].resources[RESOURCE_WOOD]);
     ASSERT_EQ_INT(0, remove(checkpoint));
     client.reconnectAttemptAtSeconds = netplaySeconds();
     ASSERT_TRUE(wait_for_sessions_to_sync(&host, &client, kPumpTimeoutMs, snapshot_sync_complete));

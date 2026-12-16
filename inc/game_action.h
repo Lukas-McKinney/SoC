@@ -57,7 +57,7 @@ struct GameActionResult
 };
 
 struct GameActionContext gameActionDefaultContext(void);
-bool gameApplyLocalAction(struct Map *map, const struct GameAction *action, const struct GameActionContext *context, struct GameActionResult *result, uint32_t *state);
+bool gameApplyActionWithRandomState(struct Map *map, const struct GameAction *action, const struct GameActionContext *context, struct GameActionResult *result, uint32_t *state);
 bool gameApplyAction(struct Map *map, const struct GameAction *action, const struct GameActionContext *context, struct GameActionResult *result);
 
 #endif

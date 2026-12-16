@@ -5,6 +5,7 @@ This changelog summarizes user-visible changes from `v0.1.5` to the current `HEA
 ## v0.3.0 (unreleased)
 
 - Save local games with F5. Resume manual saves, autosaves or backups with F6 from the main menu.
+- Restore a hosted game with F10 for the autosave or F8 for the manual F7 checkpoint. Returning players reclaim their seats with their original tokens.
 - Keep coastal trades visible above development cards and Build. Show card stacks as labeled rows when space is tight.
 - Keep the Build menu anchored as it opens and leave it open through turn changes and build selections.
 - Copy a board code with F9 as host or in local play. Use `--board` to recreate the layout without sharing private draws.

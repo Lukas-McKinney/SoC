@@ -1,3 +1,10 @@
+static const char *HostSavePath(bool automatic)
+{
+    static char path[1100];
+    snprintf(path, sizeof(path), "%s.host%s", settingsStorePath(), automatic ? ".auto" : "");
+    return path;
+}
+
 static bool HandleRoomKeys(struct MatchSession *session)
 {
     struct MatchRoom *room = &session->room;
@@ -5,16 +12,15 @@ static bool HandleRoomKeys(struct MatchSession *session)
     {
         return false;
     }
-    if (session->isHost && (IsKeyPressed(KEY_F7) || IsKeyPressed(KEY_F8)))
+    if (session->isHost && !room->typing && (IsKeyPressed(KEY_F7) || IsKeyPressed(KEY_F8) || IsKeyPressed(KEY_F10)))
     {
-        char path[1080];
-        snprintf(path, sizeof(path), "%s.host", settingsStorePath());
+        const char *path = HostSavePath(!session->matchStarted && IsKeyPressed(KEY_F10));
         if (IsKeyPressed(KEY_F7) && session->matchStarted)
         {
             uiShowCenteredStatus(matchSessionWriteCheckpoint(session, path) ? "Host checkpoint saved." :
-                                 "Cannot save. Resolve pending trades and check disk access.", UI_NOTIFICATION_NEUTRAL);
+                                 "Finish rolls and trades before saving. Check disk access.", UI_NOTIFICATION_NEUTRAL);
         }
-        else if (IsKeyPressed(KEY_F8) && !session->matchStarted && !matchSessionRestoreCheckpoint(session, path))
+        else if ((IsKeyPressed(KEY_F8) || IsKeyPressed(KEY_F10)) && !session->matchStarted && !matchSessionRestoreCheckpoint(session, path))
         {
             snprintf(session->connectionError, sizeof(session->connectionError), "No matching checkpoint. Check guest identities and game version.");
         }

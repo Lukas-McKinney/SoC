@@ -14,12 +14,12 @@
 static void round_trip(struct MatchSession *session)
 {
     uint32_t hash = mapComputeSnapshotHash(&session->map);
-    uint32_t state = session->localRandom;
+    uint32_t state = session->privateRandom;
     assert(localSaveWrite(session, "slot"));
     memset(&session->map, 0, sizeof(session->map));
-    session->localRandom = 0;
+    session->privateRandom = 0;
     assert(localSaveLoad(session, "slot"));
-    assert(session->stateHash == hash && session->localRandom == state);
+    assert(session->stateHash == hash && session->privateRandom == state);
     assert(session->map.turnStartTime == 0);
 }
 
@@ -83,10 +83,10 @@ int main(void)
     struct GameAction steal = {.type = GAME_ACTION_STEAL_RANDOM_RESOURCE, .player = PLAYER_BLUE};
     struct GameActionResult first, again;
     assert(matchSessionSubmitAction(&session, &steal, NULL, &first));
-    int next = gameRollDie(&session.localRandom);
+    int next = gameRollDie(&session.privateRandom);
     assert(localSaveLoad(&session, "slot"));
     assert(matchSessionSubmitAction(&session, &steal, NULL, &again));
-    assert(first.stolenResource == again.stolenResource && next == gameRollDie(&session.localRandom));
+    assert(first.stolenResource == again.stolenResource && next == gameRollDie(&session.privateRandom));
     map->freeRoadPlacementsRemaining = 2;
     const bool couldEnd = gameCanEndTurn(map);
     round_trip(&session);

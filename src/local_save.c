@@ -1,4 +1,5 @@
 #include "local_save.h"
+#include "save_file.h"
 #include "game_logic.h"
 #include "map_snapshot.h"
 #include "renderer_ui.h"
@@ -6,15 +7,6 @@
 
 #include <stdio.h>
 #include <string.h>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOGDI
-#define NOUSER
-#include <windows.h>
-#else
-#include <unistd.h>
-#include <stdlib.h>
-#endif
 
 // The embedded snapshot uses the native Map ABI. Reject different sizes and versions.
 struct LocalSave
@@ -142,56 +134,11 @@ static bool read_save(const char *path, struct LocalSave *save, struct Map *map)
     return true;
 }
 
-static bool replace_file(const char *path, const struct LocalSave *data)
+static bool validate_local_file(const char *path, const void *data)
 {
-    char temp[1200];
-#ifdef _WIN32
-    int length = snprintf(temp, sizeof(temp), "%s.tmp.%lu", path, (unsigned long)GetCurrentProcessId());
-#else
-    int length = snprintf(temp, sizeof(temp), "%s.tmp.XXXXXX", path);
-#endif
-    if (length < 0 || length >= (int)sizeof(temp))
-    {
-        return false;
-    }
-#ifdef _WIN32
-    FILE *file = fopen(temp, "wbx");
-#else
-    int fd = mkstemp(temp);
-    if (fd < 0)
-    {
-        return false;
-    }
-    FILE *file = fdopen(fd, "wb");
-    if (!file)
-    {
-        close(fd);
-        remove(temp);
-        return false;
-    }
-#endif
-    if (!file)
-    {
-        return false;
-    }
-    bool ok = fwrite(data, sizeof(*data), 1, file) == 1 && fflush(file) == 0;
-#ifndef _WIN32
-    ok = ok && fsync(fd) == 0;
-#endif
-    ok = fclose(file) == 0 && ok;
     struct LocalSave check;
     struct Map map;
-    ok = ok && read_save(temp, &check, &map) && !memcmp(data, &check, sizeof(check));
-#ifdef _WIN32
-    ok = ok && MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-#else
-    ok = ok && rename(temp, path) == 0;
-#endif
-    if (!ok)
-    {
-        remove(temp);
-    }
-    return ok;
+    return read_save(path, &check, &map) && !memcmp(data, &check, sizeof(check));
 }
 
 bool localSaveWrite(const struct MatchSession *session, const char *path)
@@ -203,7 +150,7 @@ bool localSaveWrite(const struct MatchSession *session, const char *path)
     }
     struct LocalSave save = {
         .magic = "SoCLocal", .version = 1, .savedAt = time(NULL),
-        .turn = session->localTurn, .random = session->localRandom,
+        .turn = session->localTurn, .random = session->privateRandom,
         .seed = session->layout.seed, .preset = session->layout.preset,
         .generator = BOARD_GENERATOR_VERSION, .fallback = session->layout.usedFallback,
         .fixedLayout = session->fixedLayout, .localPlayer = session->localPlayer,
@@ -230,12 +177,12 @@ bool localSaveWrite(const struct MatchSession *session, const char *path)
     {
         char backup[1150];
         if (snprintf(backup, sizeof(backup), "%s.bak", path) >= (int)sizeof(backup) ||
-            !replace_file(backup, &previous))
+            !saveFileReplace(backup, &previous, sizeof(previous), validate_local_file))
         {
             return false;
         }
     }
-    return replace_file(path, &save);
+    return saveFileReplace(path, &save, sizeof(save), validate_local_file);
 }
 
 bool localSaveReadInfo(const char *path, struct LocalSaveInfo *info)
@@ -280,7 +227,7 @@ bool localSaveLoad(struct MatchSession *session, const char *path)
         matchSessionConfigureSinglePlayer(session, save.localPlayer);
     }
     session->map = map;
-    session->localRandom = save.random;
+    session->privateRandom = save.random;
     session->localTurn = save.turn;
     session->layout = (struct BoardLayout){save.seed, save.preset, save.fallback};
     session->layoutAvailable = true;

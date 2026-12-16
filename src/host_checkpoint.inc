@@ -1,4 +1,4 @@
-// One private, same-build host checkpoint. Pending offers are never committed here.
+// Keep the v0.2.0 prefix readable. Pending offers are never committed here.
 struct HostCheckpoint
 {
     char magic[8];
@@ -10,91 +10,117 @@ struct HostCheckpoint
     struct Map map;
 };
 
-static uint32_t checkpoint_checksum(const struct HostCheckpoint *save)
+struct HostSave
+{
+    struct HostCheckpoint board;
+    uint32_t privateRandom;
+    uint32_t generator;
+    uint32_t seed;
+    uint8_t preset, fallback, fixedLayout, layoutAvailable;
+};
+
+static uint32_t checkpoint_checksum(const struct HostSave *save, size_t size)
 {
     const unsigned char *bytes = (const unsigned char *)save;
     uint32_t hash = 2166136261u;
-    for (size_t i = offsetof(struct HostCheckpoint, host); i < sizeof(*save); i++)
+    for (size_t i = offsetof(struct HostCheckpoint, host); i < size; i++)
     {
         hash = (hash ^ bytes[i]) * 16777619u;
     }
     return hash;
 }
 
-bool matchSessionWriteCheckpoint(const struct MatchSession *session, const char *path)
+static bool read_checkpoint(const char *path, struct HostSave *data)
 {
-    if (!session || !path || session->networkMode != MATCH_NETWORK_PRIVATE_HOST ||
-        !session->matchStarted || session->pendingTradeOfferActive || session->localPlayer < 0)
-    {
-        return false;
-    }
-    struct HostCheckpoint save = { .magic = "SoCHost", .version = NETPLAY_PROTOCOL_VERSION };
-    save.host = session->localPlayer;
-    save.map = session->map;
-    save.map.turnStartTime = 0;
-    memcpy(save.names, session->room.names, sizeof(save.names));
-    memcpy(save.owners, session->room.owners, sizeof(save.owners));
-    save.checksum = checkpoint_checksum(&save);
-
-    char temp[1100];
-    if (snprintf(temp, sizeof(temp), "%s.tmp", path) >= (int)sizeof(temp))
-    {
-        return false;
-    }
-#ifdef _WIN32
-    FILE *file = fopen(temp, "wbx");
-#else
-    int fd = open(temp, O_CREAT | O_EXCL | O_WRONLY, 0600);
-    if (fd < 0)
-    {
-        return false;
-    }
-    FILE *file = fdopen(fd, "wb");
-    if (!file)
-    {
-        close(fd);
-        remove(temp);
-        return false;
-    }
-#endif
-    if (!file)
-    {
-        return false;
-    }
-    bool written = fwrite(&save, sizeof(save), 1, file) == 1;
-    written = fclose(file) == 0 && written;
-#ifdef _WIN32
-    written = written && MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING);
-#else
-    written = written && rename(temp, path) == 0;
-#endif
-    if (!written)
-    {
-        remove(temp);
-    }
-    return written;
-}
-
-bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *path)
-{
-    if (!session || !path || session->networkMode != MATCH_NETWORK_PRIVATE_HOST || session->matchStarted)
-    {
-        return false;
-    }
     FILE *file = fopen(path, "rb");
     if (!file)
     {
         return false;
     }
-    struct HostCheckpoint save;
-    bool valid = fread(&save, sizeof(save), 1, file) == 1 && fgetc(file) == EOF;
+    memset(data, 0, sizeof(*data));
+    size_t size = fread(data, 1, sizeof(*data), file);
+    bool exact = fgetc(file) == EOF && !ferror(file);
     fclose(file);
-    if (!valid || memcmp(save.magic, "SoCHost", 8) || save.version != NETPLAY_PROTOCOL_VERSION ||
-        save.checksum != checkpoint_checksum(&save) || save.host >= MAX_PLAYERS ||
-        save.map.currentPlayer < 0 || save.map.currentPlayer >= MAX_PLAYERS)
+    const struct HostCheckpoint *board = &data->board;
+    bool legacy = size == sizeof(*board) && !memcmp(board->magic, "SoCHost", 8);
+    bool current = size == sizeof(*data) && !memcmp(board->magic, "SoCHst2", 8) &&
+                   data->generator == BOARD_GENERATOR_VERSION && data->preset <= BOARD_BALANCED;
+    if (!exact || (!legacy && !current) || board->version != NETPLAY_PROTOCOL_VERSION ||
+        board->checksum != checkpoint_checksum(data, size) || board->host >= MAX_PLAYERS ||
+        !gameIsPlayerActive(&board->map, board->map.currentPlayer) ||
+        board->map.players[board->host].controlMode != PLAYER_CONTROL_HUMAN ||
+        board->map.developmentDeckCount < 0 || board->map.developmentDeckCount > DEVELOPMENT_DECK_SIZE ||
+        board->map.thiefTileId < 0 || board->map.thiefTileId >= MAX_TILES)
     {
         return false;
     }
+    for (int i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (!memchr(board->names[i], 0, sizeof(board->names[i])) ||
+            (i == board->host && token_present(board->owners[i])) ||
+            (i != board->host && board->map.players[i].controlMode == PLAYER_CONTROL_HUMAN &&
+             !token_present(board->owners[i])))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool validate_host_file(const char *path, const void *expected)
+{
+    struct HostSave check;
+    return read_checkpoint(path, &check) && !memcmp(&check, expected, sizeof(check));
+}
+
+bool matchSessionWriteCheckpoint(const struct MatchSession *session, const char *path)
+{
+    if (!session || !path || session->networkMode != MATCH_NETWORK_PRIVATE_HOST ||
+        !session->matchStarted || session->pendingTradeOfferActive || session->localPlayer < 0 ||
+        session->localPlayer >= MAX_PLAYERS || uiIsDiceRolling())
+    {
+        return false;
+    }
+    struct HostSave data = {
+        .board = {.magic = "SoCHst2", .version = NETPLAY_PROTOCOL_VERSION, .host = session->localPlayer},
+        .privateRandom = session->privateRandom, .generator = BOARD_GENERATOR_VERSION,
+        .seed = session->layout.seed, .preset = session->layout.preset,
+        .fallback = session->layout.usedFallback, .fixedLayout = session->fixedLayout,
+        .layoutAvailable = session->layoutAvailable
+    };
+    data.board.map = session->map;
+    data.board.map.turnStartTime = 0;
+    memcpy(data.board.names, session->room.names, sizeof(data.board.names));
+    memcpy(data.board.owners, session->room.owners, sizeof(data.board.owners));
+    data.board.checksum = checkpoint_checksum(&data, sizeof(data));
+    return saveFileReplace(path, &data, sizeof(data), validate_host_file);
+}
+
+bool matchSessionAutosaveHost(struct MatchSession *session, const char *path)
+{
+    if (!session || session->networkMode != MATCH_NETWORK_PRIVATE_HOST || !session->matchStarted)
+    {
+        return false;
+    }
+    if (session->pendingTradeOfferActive || uiIsDiceRolling() || gameHasWinner(&session->map) ||
+        session->stateHash == session->room.checkpointHash)
+    {
+        return true;
+    }
+    // On failure warn once, then retry on the next change.
+    session->room.checkpointHash = session->stateHash;
+    return matchSessionWriteCheckpoint(session, path);
+}
+
+bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *path)
+{
+    struct HostSave data;
+    if (!session || !path || session->networkMode != MATCH_NETWORK_PRIVATE_HOST || session->matchStarted ||
+        !read_checkpoint(path, &data) || (!data.generator && !random_seed(&data.privateRandom)))
+    {
+        return false;
+    }
+    const struct HostCheckpoint save = data.board;
 
     // Reconcile already connected guests by token, regardless of lobby color.
     int peers[MAX_PLAYERS];
@@ -120,7 +146,10 @@ bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *pat
         peers[seat] = session->remotePeerForPlayer[i];
     }
 
-    session->layoutAvailable = false;
+    session->layoutAvailable = data.layoutAvailable;
+    session->fixedLayout = data.fixedLayout;
+    session->layout = (struct BoardLayout){data.seed, data.preset, data.fallback};
+    session->privateRandom = data.privateRandom;
     session->map = save.map;
     session->localPlayer = save.host;
     memcpy(session->room.names, save.names, sizeof(save.names));
@@ -143,6 +172,7 @@ bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *pat
     session->ready = true;
     session->room.publicDirty = true;
     matchSessionRefreshStateHash(session);
+    session->room.checkpointHash = session->stateHash;
     for (int i = 0; i < MAX_PLAYERS; i++)
     {
         if (peers[i] >= 0)

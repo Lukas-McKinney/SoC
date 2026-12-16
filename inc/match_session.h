@@ -61,12 +61,13 @@ struct MatchRoom
     double syncDeadline;
     double retryRelayAt;
     uint32_t publicHash;
+    uint32_t checkpointHash;
     bool publicDirty;
 };
 
 struct MatchSession
 {
-    uint32_t localRandom;
+    uint32_t privateRandom;
     uint32_t localTurn;
     struct BoardLayout layout;
     bool fixedLayout;
@@ -113,6 +114,7 @@ bool matchSessionToggleReady(struct MatchSession *session);
 bool matchSessionChooseColor(struct MatchSession *session, enum PlayerType color);
 bool matchSessionChat(struct MatchSession *session, const char *text);
 bool matchSessionTakeover(struct MatchSession *session);
+bool matchSessionAutosaveHost(struct MatchSession *session, const char *path);
 bool matchSessionWriteCheckpoint(const struct MatchSession *session, const char *path);
 bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *path);
 bool matchSessionNewLocalBoard(struct MatchSession *session);

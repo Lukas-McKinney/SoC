@@ -4,6 +4,7 @@
 #include "game_logic.h"
 #include "localization.h"
 #include "map_snapshot.h"
+#include "save_file.h"
 #include "netplay.h"
 #include "debug_log.h"
 #include "renderer_ui.h"
@@ -20,8 +21,6 @@
 #include <bcrypt.h>
 #else
 #include <openssl/rand.h>
-#include <fcntl.h>
-#include <unistd.h>
 #endif
 #include <raylib.h>
 
@@ -354,7 +353,7 @@ bool matchSessionNewLocalBoard(struct MatchSession *session)
     {
         return false;
     }
-    session->localRandom = seed;
+    session->privateRandom = seed;
     session->localTurn = 1;
     return true;
 }
@@ -572,7 +571,8 @@ static bool send_match_init(struct MatchSession *session)
         return false;
     }
 
-    if (!build_match_init_info(session, &info))
+    uint32_t seed;
+    if (!random_seed(&seed) || !build_match_init_info(session, &info))
     {
         return false;
     }
@@ -587,6 +587,8 @@ static bool send_match_init(struct MatchSession *session)
         return false;
     }
 
+    session->privateRandom = seed;
+    session->room.checkpointHash = 0;
     session->matchStarted = true;
     room_changed(session);
     session->ready = true;
@@ -2013,7 +2015,7 @@ bool matchSessionSubmitAction(struct MatchSession *session,
             authoritativeResultPtr = &localResult;
         }
 
-        applied = gameApplyLocalAction(&session->map, action, context, authoritativeResultPtr, &session->localRandom);
+        applied = gameApplyActionWithRandomState(&session->map, action, context, authoritativeResultPtr, &session->privateRandom);
         if (applied)
         {
             if (action->type == GAME_ACTION_END_TURN)
@@ -2078,7 +2080,7 @@ bool matchSessionSubmitAction(struct MatchSession *session,
     }
 
     beforeMap = session->map;
-    applied = gameApplyAction(&session->map, action, context, authoritativeResultPtr);
+    applied = gameApplyActionWithRandomState(&session->map, action, context, authoritativeResultPtr, &session->privateRandom);
     if (!applied)
     {
         return false;
@@ -2306,7 +2308,12 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
 
             if (authoritativeAction.type == GAME_ACTION_ROLL_DICE)
             {
-                authoritativeAction.diceRoll = GetRandomValue(1, 6) + GetRandomValue(1, 6);
+                if (!gameCanRollDice(&session->map))
+                {
+                    netplayQueueActionRejectForHostPeer(session->netplay, event->peerId, "cannot roll", session->stateHash);
+                    break;
+                }
+                authoritativeAction.diceRoll = gameRollDie(&session->privateRandom) + gameRollDie(&session->privateRandom);
             }
 
             if (authoritativeAction.type == GAME_ACTION_TRADE_WITH_PLAYER &&
@@ -2355,7 +2362,7 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
             init_action_result(&actionResult);
             {
                 const struct Map beforeMap = session->map;
-            if (gameApplyAction(&session->map, &authoritativeAction, NULL, &actionResult))
+            if (gameApplyActionWithRandomState(&session->map, &authoritativeAction, NULL, &actionResult, &session->privateRandom))
             {
                 matchSessionRefreshStateHash(session);
                 show_action_feedback(session, actor, &authoritativeAction, &actionResult, &beforeMap, &session->map);
