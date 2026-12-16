@@ -48,7 +48,7 @@ void HandleMapInput(struct MatchSession *session)
 {
     struct Map *map = session != NULL ? &session->map : NULL;
 
-    if (!gAssetsLoaded || map == NULL)
+    if (!gAssetsLoaded || map == NULL || uiNeedsHandoff(session))
     {
         return;
     }
@@ -1091,7 +1091,7 @@ void HandleMapInput(struct MatchSession *session)
     gHoveredCornerTileId = -1;
     gHoveredCornerIndex = -1;
 
-    if (CheckCollisionPointRec(mouse, buildPanel))
+    if (!CheckCollisionPointRec(mouse, GetBoardViewport()) || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE))
     {
         return;
     }

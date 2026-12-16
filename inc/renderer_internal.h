@@ -67,6 +67,8 @@ void PlaceSettlementOnSharedCorner(struct Map *map, int tileId, int cornerIndex,
 
 /* Board-drawing primitives shared by the board pipeline and interaction previews. */
 Camera2D GetBoardCamera(void);
+Rectangle GetBoardViewport(void);
+void AdjustBoardCamera(Vector2 cursor, float wheel, Vector2 drag);
 void DrawRoad(Vector2 center, float radius, int sideIndex, enum PlayerType player, bool placed, bool available, bool hovered, float popAmount);
 void DrawStructure(Vector2 center, float radius, int cornerIndex, enum PlayerType player, enum StructureType structure, bool available, bool hovered, float popAmount);
 void DrawPort(const struct PortVisual *port, Vector2 center, float radius);

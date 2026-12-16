@@ -4,6 +4,8 @@ This changelog summarizes user-visible changes from `v0.1.5` to the current `HEA
 
 ## v0.3.0 (unreleased)
 
+- Zoom at the cursor with the mouse wheel, middle-drag to pan and press Home to reset.
+- Cover the screen between hotseat players, including discard decisions. Click or press Space when ready.
 - Right-click to cancel an optional build preview. Press Ctrl+Z or Cmd+Z to undo the last eligible local placement.
 - Save local games with F5. Resume manual saves, autosaves or backups with F6 from the main menu.
 - Restore a hosted game with F10 for the autosave or F8 for the manual F7 checkpoint. Returning players reclaim their seats with their original tokens.

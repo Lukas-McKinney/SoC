@@ -418,6 +418,14 @@ int main(int argc, char **argv)
                 appScreen = APP_SCREEN_GAME;
             }
         }
+        else if (uiNeedsHandoff(&session))
+        {
+            // Consume the reveal input without passing it to board controls.
+            if (IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            {
+                uiAcceptHandoff(&session);
+            }
+        }
         else
         {
             matchSessionUpdate(&session);
@@ -453,15 +461,24 @@ int main(int argc, char **argv)
 
             const bool aiControlledDecision = matchSessionShouldRunAi(&session) && aiControlsActiveDecision(&session.map);
             const bool localControlledDecision = matchSessionLocalCanActOnCurrentDecision(&session);
-            if (chatting)
+            // Dice resolution and inactivity can change the decision owner this frame.
+            if (!chatting && !uiNeedsHandoff(&session))
             {
-                // Consume Enter and shortcuts while editing a room message.
+                HandleBoardCameraInput(&session.map);
+            }
+            if (chatting || uiNeedsHandoff(&session))
+            {
+                // Suppress gameplay shortcuts until the next player accepts.
             }
             else if (aiControlledDecision)
             {
                 handleUiGlobalInput();
                 HandleMapInput(&session);
                 aiUpdateTurn(&session.map);
+            }
+            else if (gameHasPendingDiscards(&session.map))
+            {
+                HandleMapInput(&session);
             }
             else if (localControlledDecision)
             {

@@ -31,6 +31,10 @@ enum UiSettingsConfirmAction {
 
 void initUiState(void);
 void uiResetForNewGame(void);
+struct MatchSession;
+enum PlayerType uiHotseatDecision(const struct MatchSession *session);
+bool uiNeedsHandoff(const struct MatchSession *session);
+void uiAcceptHandoff(struct MatchSession *session);
 void uiBeginMatch(void);
 void uiResumeMatch(int lastRoll);
 void updateUiState(struct Map *map);

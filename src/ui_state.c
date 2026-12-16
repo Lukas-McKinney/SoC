@@ -9,6 +9,8 @@
 #include "game_logic.h"
 #include "localization.h"
 #include "match_session.h"
+#include "renderer.h"
+#include "renderer_ui.h"
 
 #define PLAYER_NOTIFICATION_SLOTS 8
 #define PLAYER_NOTIFICATION_TEXT_CAPACITY 96
@@ -175,6 +177,74 @@ void uiResetForNewGame(void)
     reset_ui_state(false);
 }
 
+static enum PlayerType gHotseatViewer = PLAYER_NONE;
+
+enum PlayerType uiHotseatDecision(const struct MatchSession *session)
+{
+    if (!session || matchSessionIsNetplay(session) || gameHasWinner(&session->map))
+    {
+        return PLAYER_NONE;
+    }
+    int humans = 0;
+    for (int i = 0; i < MAX_PLAYERS; i++)
+    {
+        humans += session->map.players[i].controlMode == PLAYER_CONTROL_HUMAN;
+    }
+    if (humans < 2)
+    {
+        return PLAYER_NONE;
+    }
+    const enum PlayerType discard = gameGetCurrentDiscardPlayer(&session->map);
+    return discard == PLAYER_NONE ? session->map.currentPlayer : discard;
+}
+
+bool uiNeedsHandoff(const struct MatchSession *session)
+{
+    const enum PlayerType next = uiHotseatDecision(session);
+    return next != PLAYER_NONE && next != gHotseatViewer &&
+           session->map.players[next].controlMode == PLAYER_CONTROL_HUMAN;
+}
+
+void uiAcceptHandoff(struct MatchSession *session)
+{
+    const enum PlayerType next = uiHotseatDecision(session);
+    if (!uiNeedsHandoff(session))
+    {
+        return;
+    }
+    if (gHotseatViewer != PLAYER_NONE)
+    {
+        gTradeMenuOpen = gPlayerTradeMenuOpen = false;
+        gTradeMenuOpenAmount = gPlayerTradeMenuOpenAmount = 0;
+        gDevelopmentPlayConfirmOpen = gDevelopmentPurchaseConfirmOpen = false;
+        gDevelopmentPlayConfirmOpenAmount = gDevelopmentPurchaseConfirmOpenAmount = 0;
+        gPlayerTradeGiveAmount = gPlayerTradeReceiveAmount = gTradeAmount = 1;
+        gPlayerTradeTarget = PLAYER_NONE;
+        gPlayerTradeGiveResource = gTradeGiveResource = RESOURCE_WOOD;
+        gPlayerTradeReceiveResource = gTradeReceiveResource = RESOURCE_WHEAT;
+    }
+    gHotseatViewer = next;
+    gBuildMode = BUILD_MODE_NONE;
+    gDevelopmentCardDrawAnimating = false;
+    gPlayerDeltaTrackerInitialized = false;
+    gCenteredWarningText[0] = gCenteredStatusText[0] = 0;
+    gTurnAnnouncementPlayer = PLAYER_NONE;
+    memset(gGameLogEntries, 0, sizeof(gGameLogEntries));
+    gGameLogScrollOffset = 0;
+    memset(gPlayerNotifications, 0, sizeof(gPlayerNotifications));
+    memset(gCurrentTurnResourceGain, 0, sizeof(gCurrentTurnResourceGain));
+    if (gameHasPendingDiscards(&session->map))
+    {
+        if (gDiscardSelectionPlayer != next)
+        {
+            memset(gDiscardSelection, 0, sizeof(gDiscardSelection));
+        }
+        gDiscardSelectionPlayer = gDiscardRevealPlayer = next;
+    }
+    session->map.turnStartTime = GetTime();
+    ResetBoardCamera();
+}
+
 void uiBeginMatch(void)
 {
     gCurrentMatchStartTime = GetTime();
@@ -221,6 +291,8 @@ static void reset_ui_state(bool resetTheme)
     gDiceRevealBlockUntil = 0.0;
     gDisplayedDieA = 1;
     gDisplayedDieB = 1;
+    gHotseatViewer = PLAYER_NONE;
+    ResetBoardCamera();
     gBoardCreationAnimationStartTime = GetTime();
     gRecentRollHighlightValue = 0;
     gRecentRollHighlightStartTime = -1.0;
@@ -264,6 +336,12 @@ static void reset_ui_state(bool resetTheme)
 void updateUiState(struct Map *map)
 {
     const struct MatchSession *session = matchSessionGetActive();
+
+    const enum PlayerType decision = uiHotseatDecision(session);
+    if (decision != PLAYER_NONE && session->map.players[decision].controlMode == PLAYER_CONTROL_AI)
+    {
+        gHotseatViewer = decision;
+    }
 
     if (map != NULL &&
         gCurrentMatchStartTime >= 0.0 &&

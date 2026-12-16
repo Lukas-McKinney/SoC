@@ -1309,16 +1309,9 @@ void DrawBoardFeedback(const struct Map *map)
     if (player < PLAYER_RED || player > PLAYER_BLACK || !playerControlModeIsHuman(map->players[player].controlMode))
         return;
 
-    const enum PlayerType local = LocalHumanPlayer(map);
-    const bool ownTurn = local != PLAYER_NONE && matchSessionLocalControlsPlayer(matchSessionGetActive(), player);
-    int humans = 0;
-    for (int i = PLAYER_RED; i <= PLAYER_BLACK; ++i)
-        if (playerControlModeIsHuman(map->players[i].controlMode)) humans++;
-
+    const bool ownTurn = matchSessionLocalControlsPlayer(matchSessionGetActive(), player);
     const char *hint = "";
-    if (humans > 1 && local == PLAYER_NONE)
-        hint = loc("Pass the screen to continue");
-    else if (map->phase == GAME_PHASE_SETUP)
+    if (map->phase == GAME_PHASE_SETUP)
         hint = map->setupNeedsRoad ? loc("Place 1 road") : loc("Place 1 settlement");
     else if (discarding)
         hint = loc("Discard Cards");

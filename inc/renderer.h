@@ -15,6 +15,8 @@ void HandleMapInput(struct MatchSession *session);
 
 /* Draws the board, pieces, overlays, and the game HUD for the current frame. */
 void DrawMap(const struct Map *map);
+void ResetBoardCamera(void);
+void HandleBoardCameraInput(const struct Map *map);
 
 /* Returns the UI font chosen by the renderer, or the default font if unavailable. */
 Font RendererGetUiFont(void);

@@ -1,6 +1,7 @@
 #include "board_rules.h"
 #include "debug_log.h"
 #include "game_logic.h"
+#include "localization.h"
 #include "match_session.h"
 #include "renderer_internal.h"
 #include "renderer_tiles.h"
@@ -8,6 +9,7 @@
 
 #include <math.h>
 #include <raylib.h>
+#include <raymath.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -145,7 +147,10 @@ int MeasureUiText(const char *text, int fontSize)
 }
 
 // Fit the seven-hex island between the HUD panels without changing logical board keys.
-Camera2D GetBoardCamera(void)
+static float gBoardZoom = 1.0f;
+static Vector2 gBoardPan;
+
+Rectangle GetBoardViewport(void)
 {
     const Rectangle log = GetGameLogBounds();
     const Rectangle resources = GetPlayerPanelBounds();
@@ -154,12 +159,67 @@ Camera2D GetBoardCamera(void)
     const float top = GetBoardNoticeBounds().y + 6;
     // Keep the ports clear of raised cards without shifting the board on a draw.
     const float bottom = GetDevelopmentHandArea().y - 6;
-    const float widthScale = (right - left) / (7 * sqrtf(3) * BOARD_HEX_RADIUS);
-    const float heightScale = (bottom - top) / (11 * BOARD_HEX_RADIUS);
+    return (Rectangle){left, top, right - left, bottom - top};
+}
+
+void ResetBoardCamera(void)
+{
+    gBoardZoom = 1.0f;
+    gBoardPan = (Vector2){0};
+}
+
+Camera2D GetBoardCamera(void)
+{
+    const Rectangle view = GetBoardViewport();
+    const float widthScale = view.width / (7 * sqrtf(3) * BOARD_HEX_RADIUS);
+    const float heightScale = view.height / (11 * BOARD_HEX_RADIUS);
     return (Camera2D){
-        .offset = {(left + right) / 2, (top + bottom) / 2},
-        .target = {GetScreenWidth() * BOARD_ORIGIN_X_FACTOR, GetScreenHeight() * BOARD_ORIGIN_Y_FACTOR},
-        .zoom = fminf(1, fminf(widthScale, heightScale))};
+        .offset = {view.x + view.width / 2, view.y + view.height / 2},
+        .target = {GetScreenWidth() * BOARD_ORIGIN_X_FACTOR + gBoardPan.x,
+                   GetScreenHeight() * BOARD_ORIGIN_Y_FACTOR + gBoardPan.y},
+        .zoom = gBoardZoom * fminf(1, fminf(widthScale, heightScale))};
+}
+
+void AdjustBoardCamera(Vector2 cursor, float wheel, Vector2 drag)
+{
+    const Camera2D before = GetBoardCamera();
+    const Vector2 anchor = GetScreenToWorld2D(cursor, before);
+    gBoardZoom = fminf(3.0f, fmaxf(1.0f, gBoardZoom * powf(1.15f, wheel)));
+    if (gBoardZoom == 1.0f)
+    {
+        ResetBoardCamera();
+        return;
+    }
+    const Camera2D after = GetBoardCamera();
+    const Vector2 shifted = GetScreenToWorld2D(cursor, after);
+    const float limit = 5 * BOARD_HEX_RADIUS;
+    gBoardPan.x = Clamp(gBoardPan.x + anchor.x - shifted.x - drag.x / after.zoom, -limit, limit);
+    gBoardPan.y = Clamp(gBoardPan.y + anchor.y - shifted.y - drag.y / after.zoom, -limit, limit);
+}
+
+void HandleBoardCameraInput(const struct Map *map)
+{
+    if (uiIsSettingsMenuOpen() || uiIsTradeMenuOpen() || uiIsPlayerTradeMenuOpen() ||
+        uiIsDevelopmentPlayConfirmOpen() || uiIsDevelopmentPurchaseConfirmOpen() ||
+        gameHasPendingDiscards(map) || gameNeedsThiefVictimSelection(map) ||
+        matchSessionHasPendingTradeOfferForLocalResponse(matchSessionGetActive()))
+    {
+        return;
+    }
+    const Vector2 mouse = GetMousePosition();
+    if (IsKeyPressed(KEY_HOME))
+    {
+        ResetBoardCamera();
+    }
+    else if (CheckCollisionPointRec(mouse, GetBoardViewport()))
+    {
+        const float wheel = GetMouseWheelMove();
+        const bool drag = IsMouseButtonDown(MOUSE_BUTTON_MIDDLE);
+        if (wheel != 0 || drag)
+        {
+            AdjustBoardCamera(mouse, wheel, drag ? GetMouseDelta() : (Vector2){0});
+        }
+    }
 }
 
 void DrawMap(const struct Map *map)
@@ -176,6 +236,20 @@ void DrawMap(const struct Map *map)
     const float uiFadeProgress = uiGetBoardUiFadeProgress();
     const bool boardCreationAnimating = uiIsBoardCreationAnimating();
     const struct MatchSession *activeSession = matchSessionGetActive();
+    if (uiNeedsHandoff(activeSession))
+    {
+        const enum PlayerType next = uiHotseatDecision(activeSession);
+        const int cx = GetScreenWidth() / 2;
+        const int cy = GetScreenHeight() / 2;
+        const char *title = TextFormat(loc("Pass to %s"), locPlayerName(next));
+        const char *hint = loc("Click or press Space when ready");
+        DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), (Color){33, 45, 54, 255});
+        DrawCircle(cx, cy - 74, 24, PlayerColor(next));
+        DrawCircleLines(cx, cy - 74, 24, RAYWHITE);
+        DrawUiText(title, cx - MeasureUiText(title, 38) / 2, cy - 18, 38, RAYWHITE);
+        DrawUiText(hint, cx - MeasureUiText(hint, 20) / 2, cy + 44, 20, LIGHTGRAY);
+        return;
+    }
     const bool showPlacementPreviews = activeSession != NULL &&
                                        matchSessionLocalCanActOnCurrentDecision(activeSession);
 
@@ -202,6 +276,8 @@ void DrawMap(const struct Map *map)
         }
     }
 
+    const Rectangle view = GetBoardViewport();
+    BeginScissorMode((int)view.x, (int)view.y, (int)view.width, (int)view.height);
     BeginMode2D(GetBoardCamera());
     for (int i = 0; i < oceanCount; i++)
     {
@@ -397,6 +473,7 @@ void DrawMap(const struct Map *map)
     }
 
     EndMode2D();
+    EndScissorMode();
     if (uiFadeProgress > 0.0f)
     {
         if (uiFadeProgress >= 0.995f)
@@ -459,9 +536,24 @@ static void EnsureUiLayerRenderTexture(void)
 
 static void DrawMapUiLayer(const struct Map *map)
 {
+    const struct MatchSession *session = matchSessionGetActive();
+    const enum PlayerType decision = uiHotseatDecision(session);
+    if (decision != PLAYER_NONE && gameHasPendingDiscards(map))
+    {
+        DrawDiscardModal(map);
+        return;
+    }
+    if (decision != PLAYER_NONE && map->players[decision].controlMode == PLAYER_CONTROL_AI)
+    {
+        DrawSettingsButton();
+        if (uiGetSettingsMenuOpenAmount() > 0.01f)
+        {
+            DrawSettingsModal();
+        }
+        return;
+    }
     DrawOpponentVictoryBar(map);
     DrawAwardCards(map);
-    const struct MatchSession *session = matchSessionGetActive();
     const bool watching = session && session->room.watching;
     if (!watching)
     {

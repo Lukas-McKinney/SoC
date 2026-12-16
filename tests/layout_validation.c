@@ -8,6 +8,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 
 static void check_controls(void)
@@ -84,6 +85,96 @@ static void click(struct MatchSession *session, Rectangle button)
     PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
 }
 
+static void check_camera(struct MatchSession *session)
+{
+    const Camera2D fit = GetBoardCamera();
+    const Vector2 center = AxialToWorld(kLandCoords[0], fit.target, BOARD_HEX_RADIUS);
+    const Vector2 cursor = GetWorldToScreen2D(center, fit);
+    const Vector2 corner = PointOnHex(center, BOARD_HEX_RADIUS, 0);
+    int a, b;
+    GetSideCornerIndices(0, &a, &b);
+    const Vector2 edge = LerpVec2(PointOnHex(center, BOARD_HEX_RADIUS, a),
+                                  PointOnHex(center, BOARD_HEX_RADIUS, b), 0.5f);
+    for (int step = 0; step <= 8; step++)
+    {
+        if (step)
+        {
+            AdjustBoardCamera(cursor, 1, (Vector2){0});
+        }
+        Camera2D camera = GetBoardCamera();
+        Vector2 anchor = GetWorldToScreen2D(center, camera);
+        assert(fabsf(anchor.x - cursor.x) < 0.01f && fabsf(anchor.y - cursor.y) < 0.01f);
+        AdjustBoardCamera(cursor, 0, (Vector2){0, 40});
+        camera = GetBoardCamera();
+        const Vector2 points[] = {corner, edge};
+        for (int i = 0; i < 2; i++)
+        {
+            const Vector2 mouse = GetWorldToScreen2D(points[i], camera);
+            assert(CheckCollisionPointRec(mouse, GetBoardViewport()));
+            SetMousePosition(roundf(mouse.x), roundf(mouse.y));
+            gBuildMode = i ? BUILD_MODE_ROAD : BUILD_MODE_SETTLEMENT;
+            HandleMapInput(session);
+            if (i)
+            {
+                assert(gHoveredTileId == 0 && gHoveredSideIndex == 0);
+            }
+            else
+            {
+                assert(gHoveredCornerTileId == 0 && gHoveredCornerIndex == 0);
+            }
+        }
+        AdjustBoardCamera(cursor, 0, (Vector2){0, -40});
+    }
+    assert(fabsf(GetBoardCamera().zoom - fit.zoom * 3) < 0.01f);
+    ResetBoardCamera();
+    assert(GetBoardCamera().zoom == fit.zoom && GetBoardCamera().target.y == fit.target.y);
+    gBuildMode = BUILD_MODE_NONE;
+    SetMousePosition(0, 0);
+}
+
+static void check_handoff(struct MatchSession *session)
+{
+    const enum PlayerType first = session->map.currentPlayer;
+    const enum PlayerType next = (first + 1) % MAX_PLAYERS;
+    assert(uiNeedsHandoff(session));
+    uiAcceptHandoff(session);
+    assert(!uiNeedsHandoff(session));
+    uiSetBuildPanelOpen(true);
+    uiPushGameLog("Private entry", UI_NOTIFICATION_NEUTRAL);
+    session->map.discardRemaining[next] = 2;
+    assert(uiNeedsHandoff(session) && uiHotseatDecision(session) == next);
+    click(session, GetBuildPanelBounds());
+    assert(uiIsBuildPanelOpen());
+    BeginDrawing();
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), RED);
+    DrawMap(&session->map);
+    EndDrawing();
+    Image hidden = LoadImageFromScreen();
+    const Color cover = GetImageColor(hidden, 0, 0);
+    assert(cover.r == 33 && cover.g == 45 && cover.b == 54);
+    for (int y = 0; y < hidden.height; y += 12)
+    {
+        for (int x = 0; x < hidden.width; x += 12)
+        {
+            if (abs(x - hidden.width / 2) > 250 || abs(y - hidden.height / 2) > 120)
+            {
+                assert(ColorIsEqual(cover, GetImageColor(hidden, x, y)));
+            }
+        }
+    }
+    UnloadImage(hidden);
+    uiAcceptHandoff(session);
+    assert(uiGetGameLogEntryCount() == 0 && uiIsBuildPanelOpen());
+    assert(gDiscardRevealPlayer == next);
+    session->map.discardRemaining[next] = 0;
+    assert(uiNeedsHandoff(session) && uiHotseatDecision(session) == first);
+    uiAcceptHandoff(session);
+    session->map.currentPlayer = next;
+    assert(uiNeedsHandoff(session));
+    session->map.currentPlayer = first;
+    uiSetBuildPanelOpen(false);
+}
+
 static void check_trade_input(struct MatchSession *session)
 {
     session->map.rolledThisTurn = true;
@@ -130,6 +221,7 @@ int main(int argc, char **argv)
     SetTargetFPS(60);
     BeginDrawing();
     EndDrawing();
+    check_handoff(&session);
     locSetLanguage(UI_LANGUAGE_GERMAN);
     uiShowCenteredWarning("Layout validation");
     for (int i = 0; i < 5; i++)
@@ -166,6 +258,7 @@ int main(int argc, char **argv)
                 TakeScreenshot(TextFormat("%s-%d-%d.png", argv[1], GetScreenWidth(), open));
             }
         }
+        check_camera(&session);
         check_trade_input(&session);
     }
     uiSetBuildPanelOpen(true);
@@ -186,6 +279,7 @@ int main(int argc, char **argv)
     const enum PlayerType human = session.map.currentPlayer;
     aiConfigureAIMatch(&session.map, human, AI_DIFFICULTY_EASY);
     matchSessionConfigureSinglePlayer(&session, human);
+    assert(!uiNeedsHandoff(&session));
     session.map.rolledThisTurn = true;
     click(&session, GetEndTurnButtonBounds());
     assert(session.map.currentPlayer != human);

@@ -45,7 +45,7 @@ Existing code supports direct connections, relay rooms, lobby seats, protocol ne
 - [x] **Balanced preset.** [Distribution report](board-layouts.md) Preserve tile and token counts. Reject adjacent 6/8 tokens and score production spread across resources and legal opening intersections. Bound retries and report fallback. Compare 1,000 fixed seeds against unrestricted boards. Publish distributions before choosing tighter limits.
 - [x] **Safe undo.** Start with a local placement preview and cancel option. Allow committed undo only before any new information or other player's response. Block undo across rolls, draws, steals and trades. Verify costs, pieces, awards and victory points after reversal.
 - [ ] **Faster turns.** Show building costs, missing resources and placement restrictions. Add configurable shortcuts, optional automatic rolls and dismissible end-turn reminders. Preserve the opportunity to play a pre-roll Knight. Suppress shortcuts during text entry.
-- [ ] **Camera and privacy.** Add cursor-centered zoom, pan and reset. Verify corner and edge picking at every zoom level. Cover private information at each hotseat handoff, including the log, tooltips and discard prompts.
+- [x] **Camera and privacy.** Add cursor-centered zoom, pan and reset. Verify corner and edge picking at every zoom level. Cover private information at each hotseat handoff, including the log, tooltips and discard prompts.
 
 ### Trading improvements
 

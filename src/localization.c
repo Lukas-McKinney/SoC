@@ -192,6 +192,8 @@ static const struct TranslationEntry kTranslations[] = {
     {"Discard Cards", "Karten abwerfen"},
     {"Waiting for AI discard", "Warte auf KI-Abwurf"},
     {"%s is up next", "%s ist als Nächstes dran"},
+    {"Pass to %s", "Weitergeben an %s"},
+    {"Click or press Space when ready", "Zum Fortfahren klicken oder Leertaste drücken"},
     {"Pass the screen to continue", "Bildschirm weitergeben"},
     {"Choose %d cards to discard", "Wähle %d Karten zum Abwerfen"},
     {"Move Thief", "Räuber bewegen"},
