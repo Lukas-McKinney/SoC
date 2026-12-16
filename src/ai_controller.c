@@ -988,7 +988,6 @@ static void reset_ai_turn_state(void)
 
 static void prepare_ui_for_ai_turn(void)
 {
-    uiSetBuildPanelOpen(false);
     uiSetTradeMenuOpen(false);
     uiSetPlayerTradeMenuOpen(false);
     uiSetDevelopmentPurchaseConfirmOpen(false);

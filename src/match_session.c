@@ -983,7 +983,6 @@ static void reset_client_transient_ui(void)
     gDiscardSelectionPlayer = PLAYER_NONE;
     gThiefVictimRevealPlayer = PLAYER_NONE;
     gBuildMode = BUILD_MODE_NONE;
-    uiSetBuildPanelOpen(false);
     uiSetTradeMenuOpen(false);
     uiSetPlayerTradeMenuOpen(false);
     uiSetDevelopmentPurchaseConfirmOpen(false);

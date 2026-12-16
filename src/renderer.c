@@ -564,7 +564,6 @@ void HandleMapInput(struct MatchSession *session)
             if (played && type == DEVELOPMENT_CARD_ROAD_BUILDING)
             {
                 gBuildMode = BUILD_MODE_ROAD;
-                uiSetBuildPanelOpen(false);
                 if (!HasAnyValidRoadPlacement(map, boardOrigin, radius))
                 {
                     gBuildMode = BUILD_MODE_NONE;
@@ -615,7 +614,6 @@ void HandleMapInput(struct MatchSession *session)
 
     if (uiGetBoardUiFadeProgress() < 1.0f)
     {
-        uiSetBuildPanelOpen(false);
         uiSetDevelopmentPurchaseConfirmOpen(false);
         uiSetDevelopmentPlayConfirmOpen(false);
         uiSetTradeMenuOpen(false);
@@ -907,7 +905,6 @@ void HandleMapInput(struct MatchSession *session)
             gDevelopmentPlayPrimaryResource = RESOURCE_WOOD;
             gDevelopmentPlaySecondaryResource = RESOURCE_WHEAT;
             gBuildMode = BUILD_MODE_NONE;
-            uiSetBuildPanelOpen(false);
             uiSetDevelopmentPurchaseConfirmOpen(false);
             uiSetTradeMenuOpen(false);
             uiSetPlayerTradeMenuOpen(false);
@@ -946,7 +943,6 @@ void HandleMapInput(struct MatchSession *session)
     else if (setupRoadMode)
     {
         gBuildMode = BUILD_MODE_ROAD;
-        uiSetBuildPanelOpen(false);
     }
     else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, buildButton) && canBuyRoad && warn_if_roll_required_first(map))
     {
@@ -955,7 +951,6 @@ void HandleMapInput(struct MatchSession *session)
     else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, buildButton) && canBuyRoad)
     {
         gBuildMode = BUILD_MODE_ROAD;
-        uiSetBuildPanelOpen(false);
         return;
     }
     else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, settlementButton) && canBuySettlement && warn_if_roll_required_first(map))
@@ -965,7 +960,6 @@ void HandleMapInput(struct MatchSession *session)
     else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, settlementButton) && canBuySettlement)
     {
         gBuildMode = BUILD_MODE_SETTLEMENT;
-        uiSetBuildPanelOpen(false);
         return;
     }
     else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, cityButton) && canBuyCity && warn_if_roll_required_first(map))
@@ -975,7 +969,6 @@ void HandleMapInput(struct MatchSession *session)
     else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, cityButton) && canBuyCity)
     {
         gBuildMode = BUILD_MODE_CITY;
-        uiSetBuildPanelOpen(false);
         return;
     }
     else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, devButton) && canAffordDevelopmentPurchase && warn_if_roll_required_first(map))
@@ -1071,6 +1064,11 @@ void HandleMapInput(struct MatchSession *session)
     gHoveredSideIndex = -1;
     gHoveredCornerTileId = -1;
     gHoveredCornerIndex = -1;
+
+    if (CheckCollisionPointRec(mouse, buildPanel))
+    {
+        return;
+    }
 
     const Vector2 boardMouse = GetScreenToWorld2D(mouse, GetBoardCamera());
     if (needsThiefPlacement)

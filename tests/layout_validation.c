@@ -1,3 +1,4 @@
+#include "ai_controller.h"
 #include "renderer.h"
 #include "renderer_ui.h"
 #include "localization.h"
@@ -6,6 +7,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <math.h>
 
 static void check_controls(void)
 {
@@ -121,6 +123,7 @@ int main(int argc, char **argv)
         SetWindowSize(sizes[i][0], sizes[i][1]);
         BeginDrawing();
         EndDrawing();
+        const Rectangle anchor = GetBuildPanelBounds();
         for (int open = 0; open <= 1; open++)
         {
             uiSetBuildPanelOpen(open);
@@ -128,6 +131,9 @@ int main(int argc, char **argv)
             {
                 updateUiState(&session.map);
                 check_controls();
+                const Rectangle panel = GetBuildPanelBounds();
+                assert(fabsf(panel.x + panel.width - anchor.x - anchor.width) < 0.01f);
+                assert(fabsf(panel.y + panel.height - anchor.y - anchor.height) < 0.01f);
             }
             check_hand(&session.map);
             BeginDrawing();
@@ -151,6 +157,18 @@ int main(int argc, char **argv)
         SetWindowSize(width, 720 + (width - 1024) * 360 / 896);
         check_controls();
     }
+    const enum PlayerType human = session.map.currentPlayer;
+    aiConfigureAIMatch(&session.map, human, AI_DIFFICULTY_EASY);
+    matchSessionConfigureSinglePlayer(&session, human);
+    session.map.rolledThisTurn = true;
+    click(&session, GetEndTurnButtonBounds());
+    assert(session.map.currentPlayer != human);
+    assert(uiIsBuildPanelOpen());
+    assert(aiControlsActiveDecision(&session.map));
+    aiUpdateTurn(&session.map);
+    assert(uiIsBuildPanelOpen());
+    click(&session, GetBuildPanelHeaderBounds());
+    assert(!uiIsBuildPanelOpen());
     matchSessionShutdown(&session);
     UnloadRendererAssets();
     CloseWindow();
