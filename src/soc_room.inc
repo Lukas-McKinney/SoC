@@ -26,16 +26,16 @@ static bool HandleRoomKeys(struct MatchSession *session)
         }
         return true;
     }
-    if (IsKeyPressed(KEY_F3))
+    if (!room->typing && IsKeyPressed(KEY_F3))
     {
         room->muted = !room->muted;
         room->chat[0] = 0;
     }
-    if (IsKeyPressed(KEY_F4))
+    if (!room->typing && IsKeyPressed(KEY_F4))
     {
         matchSessionChat(session, "🙂");
     }
-    if (session->isHost && session->relayTransport && IsKeyPressed(KEY_F6))
+    if (!room->typing && session->isHost && session->relayTransport && IsKeyPressed(KEY_F6))
     {
         if (room->gallery)
         {
@@ -48,7 +48,7 @@ static bool HandleRoomKeys(struct MatchSession *session)
             room->gallery = netplayCreate();
         }
     }
-    if (IsKeyPressed(KEY_F5))
+    if (!room->typing && IsKeyPressed(KEY_F5))
     {
         matchSessionTakeover(session);
     }

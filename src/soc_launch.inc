@@ -175,6 +175,7 @@ static void LoadPersistedSettings(void)
     uiSetWindowMode(settings.windowMode);
     locSetLanguage(settings.language);
     uiSetAiSpeedSetting(settings.aiSpeed);
+    gTurnControls = settings.controls;
     MainMenuSetAiDifficulty(settings.aiDifficulty);
     MainMenuSetHumanColor(settings.humanColor);
     uiSetProfileName(settings.profileName);

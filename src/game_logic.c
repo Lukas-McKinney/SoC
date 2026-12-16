@@ -46,8 +46,14 @@ static int resource_yield_for_structure(enum StructureType structure);
 static void distribute_resources_for_roll(struct Map *map, int roll);
 static int bank_resource_count(const struct Map *map, enum ResourceType resource);
 static bool bank_has_resources(const struct Map *map, enum ResourceType resource, int amount);
-static bool can_afford_cost(const struct Map *map, int wood, int wheat, int clay, int sheep, int stone);
-static bool try_pay_cost(struct Map *map, int wood, int wheat, int clay, int sheep, int stone);
+const int gameBuildCosts[PURCHASE_COUNT][5] = {
+    [PURCHASE_ROAD] = {1, 0, 1, 0, 0},
+    [PURCHASE_SETTLEMENT] = {1, 1, 1, 1, 0},
+    [PURCHASE_CITY] = {0, 2, 0, 0, 3},
+    [PURCHASE_DEVELOPMENT] = {0, 1, 0, 1, 1}};
+
+static bool can_afford_cost(const struct Map *map, enum BuildPurchase item);
+static bool try_pay_cost(struct Map *map, enum BuildPurchase item);
 static int find_land_tile_id(struct AxialCoord coord);
 static int find_port_side_index(const struct PortRule *port);
 static void get_side_corner_indices(int sideIndex, int *cornerA, int *cornerB);
@@ -601,22 +607,22 @@ void gameHandlePlacedRoad(struct Map *map)
 
 bool gameCanAffordRoad(const struct Map *map)
 {
-  return can_afford_cost(map, 1, 0, 1, 0, 0);
+  return can_afford_cost(map, PURCHASE_ROAD);
 }
 
 bool gameCanAffordSettlement(const struct Map *map)
 {
-  return can_afford_cost(map, 1, 1, 1, 1, 0);
+  return can_afford_cost(map, PURCHASE_SETTLEMENT);
 }
 
 bool gameCanAffordCity(const struct Map *map)
 {
-  return can_afford_cost(map, 0, 2, 0, 0, 3);
+  return can_afford_cost(map, PURCHASE_CITY);
 }
 
 bool gameCanAffordDevelopment(const struct Map *map)
 {
-  return can_afford_cost(map, 0, 1, 0, 1, 1);
+  return can_afford_cost(map, PURCHASE_DEVELOPMENT);
 }
 
 bool gameCanBuyDevelopment(const struct Map *map)
@@ -635,24 +641,24 @@ bool gameCanPlayDevelopmentCard(const struct Map *map, enum DevelopmentCardType 
 bool gameTryBuyRoad(struct Map *map)
 {
   return can_execute_main_turn_action(map) &&
-         try_pay_cost(map, 1, 0, 1, 0, 0);
+         try_pay_cost(map, PURCHASE_ROAD);
 }
 
 bool gameTryBuySettlement(struct Map *map)
 {
   return can_execute_main_turn_action(map) &&
-         try_pay_cost(map, 1, 1, 1, 1, 0);
+         try_pay_cost(map, PURCHASE_SETTLEMENT);
 }
 
 bool gameTryBuyCity(struct Map *map)
 {
   return can_execute_main_turn_action(map) &&
-         try_pay_cost(map, 0, 2, 0, 0, 3);
+         try_pay_cost(map, PURCHASE_CITY);
 }
 
 bool gameTryBuyDevelopment(struct Map *map, enum DevelopmentCardType *drawnCard)
 {
-  if (!gameCanBuyDevelopment(map) || !try_pay_cost(map, 0, 1, 0, 1, 1))
+  if (!gameCanBuyDevelopment(map) || !try_pay_cost(map, PURCHASE_DEVELOPMENT))
   {
     return false;
   }
@@ -1727,34 +1733,32 @@ static enum PlayerType normalize_active_player(const struct Map *map, enum Playe
   return PLAYER_NONE;
 }
 
-static bool can_afford_cost(const struct Map *map, int wood, int wheat, int clay, int sheep, int stone)
+static bool can_afford_cost(const struct Map *map, enum BuildPurchase item)
 {
   if (map == NULL || map->currentPlayer < PLAYER_RED || map->currentPlayer > PLAYER_BLACK)
   {
     return false;
   }
-
-  const struct PlayerState *player = &map->players[map->currentPlayer];
-  return player->resources[RESOURCE_WOOD] >= wood &&
-         player->resources[RESOURCE_WHEAT] >= wheat &&
-         player->resources[RESOURCE_CLAY] >= clay &&
-         player->resources[RESOURCE_SHEEP] >= sheep &&
-         player->resources[RESOURCE_STONE] >= stone;
+  for (int i = 0; i < 5; i++)
+  {
+    if (map->players[map->currentPlayer].resources[i] < gameBuildCosts[item][i])
+    {
+      return false;
+    }
+  }
+  return true;
 }
 
-static bool try_pay_cost(struct Map *map, int wood, int wheat, int clay, int sheep, int stone)
+static bool try_pay_cost(struct Map *map, enum BuildPurchase item)
 {
-  if (!can_afford_cost(map, wood, wheat, clay, sheep, stone))
+  if (!can_afford_cost(map, item))
   {
     return false;
   }
-
-  struct PlayerState *player = &map->players[map->currentPlayer];
-  player->resources[RESOURCE_WOOD] -= wood;
-  player->resources[RESOURCE_WHEAT] -= wheat;
-  player->resources[RESOURCE_CLAY] -= clay;
-  player->resources[RESOURCE_SHEEP] -= sheep;
-  player->resources[RESOURCE_STONE] -= stone;
+  for (int i = 0; i < 5; i++)
+  {
+    map->players[map->currentPlayer].resources[i] -= gameBuildCosts[item][i];
+  }
   return true;
 }
 

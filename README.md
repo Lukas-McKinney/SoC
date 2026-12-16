@@ -6,6 +6,12 @@ Raylib-based Settlers of Catan prototype with procedural board rendering, playab
 
 Press **F5** to save a local game. Choose **Continue game** or press **F6** on the main menu for manual saves, autosaves and backups. See [local saves and recovery](docs/local-saves.md).
 
+Press **F1** during play to change the Build, player trade, water trade and roll shortcuts. Click a shortcut and press a letter. If the letter is already assigned, the two shortcuts swap. The alternate keys **1**, **2**, **3** and **Enter** stay available. Press F1 or Esc to save and close.
+
+Automatic rolls are off by default. When enabled, they wait one second and leave the roll to you if you can play a Knight. End-turn reminders appear after 20 seconds of inactivity when you can end your turn. Click a reminder to dismiss it for that turn, or disable reminders in F1.
+
+Hover over a Build card for missing resources and over an invalid site for placement restrictions.
+
 Scroll over the board to zoom, drag with the middle mouse button to pan, and press **Home** to reset. Hotseat games cover the board at handoffs. Click or press **Space** to reveal your turn. The game clears the previous player’s log and notifications.
 
 Hover over a legal build site to preview it. Right-click to cancel an optional build. In local play, **Ctrl+Z** or **Cmd+Z** reverses your last road, settlement or city while the decision is still yours. A turn change, trade response, roll, card draw, steal, win or reload ends the undo window. Required setup and free-road placements still need to be completed.

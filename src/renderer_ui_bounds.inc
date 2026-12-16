@@ -39,6 +39,12 @@ Rectangle GetSettingsButtonBounds(void)
     return (Rectangle){UiScaled(24.0f), UiScaled(24.0f), UiScaled(156.0f), UiScaled(42.0f)};
 }
 
+Rectangle GetControlsButtonBounds(void)
+{
+    const Rectangle settings = GetSettingsButtonBounds();
+    return (Rectangle){settings.x + settings.width + UiScaled(8), settings.y, UiScaled(64), settings.height};
+}
+
 Rectangle GetBoardNoticeBounds(void)
 {
     return (Rectangle){UiScaled(12), UiScaled(78), UiScaled(252), UiScaled(96)};

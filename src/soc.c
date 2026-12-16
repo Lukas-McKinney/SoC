@@ -194,7 +194,7 @@ int main(int argc, char **argv)
     while (!WindowShouldClose() && !shouldQuit)
     {
         SetWindowTitle(loc("Catan Map"));
-        const bool chatting = appScreen != APP_SCREEN_MAIN_MENU && HandleRoomKeys(&session);
+        const bool chatting = appScreen != APP_SCREEN_MAIN_MENU && !turnControlsOpen() && HandleRoomKeys(&session);
         if (appScreen == APP_SCREEN_MAIN_MENU)
         {
             if (pickerOpen)
@@ -435,7 +435,7 @@ int main(int argc, char **argv)
                 uiResetForNewGame();
                 uiBeginMatch();
             }
-            if (IsKeyPressed(KEY_F9) && !chatting && session.isHost && session.layoutAvailable)
+            if (IsKeyPressed(KEY_F9) && !turnControlsOpen() && !chatting && session.isHost && session.layoutAvailable)
             {
                 const char *code = TextFormat("v%u-%s-%u", BOARD_GENERATOR_VERSION,
                                               session.layout.preset == BOARD_BALANCED ? "balanced" : "classic",
@@ -462,11 +462,12 @@ int main(int argc, char **argv)
             const bool aiControlledDecision = matchSessionShouldRunAi(&session) && aiControlsActiveDecision(&session.map);
             const bool localControlledDecision = matchSessionLocalCanActOnCurrentDecision(&session);
             // Dice resolution and inactivity can change the decision owner this frame.
-            if (!chatting && !uiNeedsHandoff(&session))
+            const bool controls = !chatting && turnControlsHandlePanel(&session);
+            if (!controls && !chatting && !uiNeedsHandoff(&session))
             {
                 HandleBoardCameraInput(&session.map);
             }
-            if (chatting || uiNeedsHandoff(&session))
+            if (controls || chatting || uiNeedsHandoff(&session) || turnControlsUpdate(&session, GetTime()))
             {
                 // Suppress gameplay shortcuts until the next player accepts.
             }
@@ -484,7 +485,7 @@ int main(int argc, char **argv)
             {
                 handleUiGlobalInput();
 
-                if ((IsKeyPressed(KEY_T) || IsKeyPressed(KEY_TWO)) &&
+                if (turnShortcutPressed(SHORTCUT_PLAYER_TRADE) &&
                     session.map.phase == GAME_PHASE_PLAY &&
                     !gameHasFreeRoadPlacements(&session.map) &&
                     !uiIsDevelopmentPurchaseConfirmOpen() &&
@@ -499,7 +500,7 @@ int main(int argc, char **argv)
                     uiSetTradeMenuOpen(false);
                 }
 
-                if ((IsKeyPressed(KEY_W) || IsKeyPressed(KEY_THREE)) &&
+                if (turnShortcutPressed(SHORTCUT_WATER_TRADE) &&
                     session.map.phase == GAME_PHASE_PLAY &&
                     !gameHasFreeRoadPlacements(&session.map) &&
                     !uiIsDevelopmentPurchaseConfirmOpen() &&
@@ -514,7 +515,7 @@ int main(int argc, char **argv)
                     uiSetPlayerTradeMenuOpen(false);
                 }
 
-                if ((IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER)) &&
+                if (turnShortcutPressed(SHORTCUT_ROLL) &&
                     gameCanRollDice(&session.map) &&
                     !uiIsDevelopmentPurchaseConfirmOpen() &&
                     !uiIsDevelopmentPlayConfirmOpen() &&
@@ -594,7 +595,7 @@ int main(int argc, char **argv)
             matchSessionRefreshStateHash(&session);
             if (appScreen == APP_SCREEN_GAME && !matchSessionIsNetplay(&session) && !gameHasWinner(&session.map))
             {
-                if (IsKeyPressed(KEY_F5))
+                if (!controls && IsKeyPressed(KEY_F5))
                 {
                     if (localSaveWrite(&session, SavePath(MANUAL)))
                     {
@@ -636,6 +637,10 @@ int main(int argc, char **argv)
         else
         {
             DrawMap(&session.map);
+            if (turnControlsOpen() && !uiNeedsHandoff(&session))
+            {
+                turnControlsDraw();
+            }
         }
 
         if (appScreen != APP_SCREEN_GAME)

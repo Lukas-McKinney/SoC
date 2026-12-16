@@ -77,6 +77,7 @@ Rectangle GetIncomingTradeOfferModalBounds(void);
 Rectangle GetIncomingTradeOfferAcceptButtonBounds(void);
 Rectangle GetIncomingTradeOfferDeclineButtonBounds(void);
 Rectangle GetSettingsButtonBounds(void);
+Rectangle GetControlsButtonBounds(void);
 Rectangle GetSettingsModalBounds(void);
 Rectangle GetSettingsSubmenuBounds(void);
 Rectangle GetSettingsMultiplayerPanelBounds(void);

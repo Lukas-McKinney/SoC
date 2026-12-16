@@ -4,6 +4,8 @@ This changelog summarizes user-visible changes from `v0.1.5` to the current `HEA
 
 ## v0.3.0 (unreleased)
 
+- Press F1 to rebind shortcuts, enable automatic rolls or turn off end-turn reminders. Automatic rolls wait when a Knight is playable.
+- Hover over Build cards and board sites to see missing resources and placement restrictions.
 - Zoom at the cursor with the mouse wheel, middle-drag to pan and press Home to reset.
 - Cover the screen between hotseat players, including discard decisions. Click or press Space when ready.
 - Right-click to cancel an optional build preview. Press Ctrl+Z or Cmd+Z to undo the last eligible local placement.

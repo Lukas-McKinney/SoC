@@ -31,6 +31,7 @@ void settingsStoreLoadDefaults(struct PersistedSettings *settings)
     settings->windowMode = UI_WINDOW_MODE_WINDOWED;
     settings->language = UI_LANGUAGE_ENGLISH;
     settings->aiSpeed = 3;
+    settings->controls = DEFAULT_TURN_CONTROLS;
     settings->aiDifficulty = AI_DIFFICULTY_MEDIUM;
     settings->humanColor = PLAYER_RED;
     settings->totalPlaytimeSeconds = 0ULL;
@@ -140,6 +141,17 @@ bool settingsStoreLoad(struct PersistedSettings *settings)
         {
             loaded |= parse_language(value, &settings->language);
         }
+        else if (strcmp(key, "turn_keys") == 0 && turnKeysValid(value))
+        {
+            memcpy(settings->controls.keys, value, SHORTCUT_COUNT + 1);
+            loaded = true;
+        }
+        else if (strcmp(key, "auto_roll") == 0 || strcmp(key, "end_reminders") == 0)
+        {
+            bool *setting = strcmp(key, "auto_roll") == 0 ? &settings->controls.autoRoll : &settings->controls.reminders;
+            *setting = strcmp(value, "1") == 0;
+            loaded = true;
+        }
         else if (strcmp(key, "ai_speed") == 0)
         {
             const int parsed = atoi(value);
@@ -247,6 +259,8 @@ bool settingsStoreSave(const struct PersistedSettings *settings)
     fprintf(file, "theme=%s\n", theme_label(settings->theme));
     fprintf(file, "window_mode=%s\n", window_mode_label(settings->windowMode));
     fprintf(file, "language=%s\n", language_label(settings->language));
+    fprintf(file, "turn_keys=%s\nauto_roll=%d\nend_reminders=%d\n", settings->controls.keys,
+            settings->controls.autoRoll, settings->controls.reminders);
     fprintf(file, "ai_speed=%d\n", settings->aiSpeed);
     fprintf(file, "ai_difficulty=%s\n", difficulty_label(settings->aiDifficulty));
     fprintf(file, "human_color=%s\n", player_color_label(settings->humanColor));
@@ -280,6 +294,7 @@ bool settingsStoreSaveCurrent(void)
     settings.windowMode = uiGetWindowMode();
     settings.language = locGetLanguage();
     settings.aiSpeed = uiGetAiSpeedSetting();
+    settings.controls = gTurnControls;
     settings.aiDifficulty = MainMenuGetAiDifficulty();
     settings.humanColor = MainMenuGetHumanColor();
     settings.totalPlaytimeSeconds = uiGetTotalPlaytimeSeconds();

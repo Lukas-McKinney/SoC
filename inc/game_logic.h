@@ -3,6 +3,17 @@
 
 #include "map.h"
 
+enum BuildPurchase
+{
+  PURCHASE_ROAD,
+  PURCHASE_SETTLEMENT,
+  PURCHASE_CITY,
+  PURCHASE_DEVELOPMENT,
+  PURCHASE_COUNT
+};
+
+extern const int gameBuildCosts[PURCHASE_COUNT][5];
+
 bool gameIsSetupSettlementTurn(const struct Map *map);
 bool gameIsSetupRoadTurn(const struct Map *map);
 bool gameCanRollDice(const struct Map *map);

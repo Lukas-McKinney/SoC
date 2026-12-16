@@ -10,6 +10,7 @@
 #include "localization.h"
 #include "match_session.h"
 #include "renderer.h"
+#include "turn_controls.h"
 #include "renderer_ui.h"
 
 #define PLAYER_NOTIFICATION_SLOTS 8
@@ -292,6 +293,7 @@ static void reset_ui_state(bool resetTheme)
     gDisplayedDieA = 1;
     gDisplayedDieB = 1;
     gHotseatViewer = PLAYER_NONE;
+    turnControlsReset();
     ResetBoardCamera();
     gBoardCreationAnimationStartTime = GetTime();
     gRecentRollHighlightValue = 0;
@@ -370,7 +372,7 @@ void updateUiState(struct Map *map)
 
 void handleUiGlobalInput(void)
 {
-    if (IsKeyPressed(KEY_B) || IsKeyPressed(KEY_ONE))
+    if (turnShortcutPressed(SHORTCUT_BUILD))
     {
         uiToggleBuildPanel();
     }

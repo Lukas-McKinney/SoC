@@ -5,6 +5,7 @@
 #include "localization.h"
 #include "match_session.h"
 #include "ui_state.h"
+#include "turn_controls.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -83,6 +84,54 @@ static void click(struct MatchSession *session, Rectangle button)
     PlayAutomationEvent((AutomationEvent){.type = 6, .params = {MOUSE_BUTTON_LEFT}});
     HandleMapInput(session);
     PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
+}
+
+static void check_turn_controls(struct MatchSession *session)
+{
+    assert(turnKeysValid("BTWE") && !turnKeysValid("BBWE") && !turnKeysValid("1234"));
+    struct Map *map = &session->map;
+    struct PlayerState *player = &map->players[map->currentPlayer];
+    const int knights = player->developmentCards[DEVELOPMENT_CARD_KNIGHT];
+    assert(!turnAutoRollAllowed(session));
+    gTurnControls.autoRoll = true;
+    assert(!turnAutoRollAllowed(session));
+    player->developmentCards[DEVELOPMENT_CARD_KNIGHT] = 0;
+    assert(turnAutoRollAllowed(session));
+    PlayAutomationEvent((AutomationEvent){.type = 2, .params = {KEY_B}});
+    assert(turnShortcutPressed(SHORTCUT_BUILD));
+    session->room.typing = true;
+    assert(!turnShortcutPressed(SHORTCUT_BUILD) && !turnAutoRollAllowed(session));
+    session->room.typing = false;
+    PlayAutomationEvent((AutomationEvent){.type = 1, .params = {KEY_B}});
+    PlayAutomationEvent((AutomationEvent){.type = 2, .params = {KEY_F1}});
+    assert(turnControlsHandlePanel(session) && turnControlsOpen());
+    PlayAutomationEvent((AutomationEvent){.type = 1, .params = {KEY_F1}});
+    SetMousePosition(GetScreenWidth()/2, GetScreenHeight()/2 - 130);
+    PlayAutomationEvent((AutomationEvent){.type = 6, .params = {MOUSE_BUTTON_LEFT}});
+    assert(turnControlsHandlePanel(session));
+    PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
+    PlayAutomationEvent((AutomationEvent){.type = 2, .params = {KEY_W}});
+    assert(turnControlsHandlePanel(session) && !turnShortcutPressed(SHORTCUT_WATER_TRADE));
+    assert(gTurnControls.keys[SHORTCUT_BUILD] == 'W' && gTurnControls.keys[SHORTCUT_WATER_TRADE] == 'B');
+    turnControlsReset();
+    assert(turnShortcutPressed(SHORTCUT_BUILD));
+    PlayAutomationEvent((AutomationEvent){.type = 1, .params = {KEY_W}});
+    map->rolledThisTurn = true;
+    assert(!turnControlsUpdate(session, 1) && !turnReminderVisible());
+    assert(!turnControlsUpdate(session, 22) && turnReminderVisible());
+    const Rectangle notice = GetBoardNoticeBounds();
+    SetMousePosition(notice.x + 10, notice.y + 10);
+    PlayAutomationEvent((AutomationEvent){.type = 6, .params = {MOUSE_BUTTON_LEFT}});
+    assert(turnControlsUpdate(session, 23) && !turnReminderVisible());
+    PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
+    assert(!turnControlsUpdate(session, 60) && !turnReminderVisible());
+    map->rolledThisTurn = false;
+    assert(!turnControlsUpdate(session, 61));
+    assert(turnControlsUpdate(session, 63) && uiIsDiceRolling());
+    uiResumeMatch(0);
+    uiAcceptHandoff(session);
+    player->developmentCards[DEVELOPMENT_CARD_KNIGHT] = knights;
+    gTurnControls = DEFAULT_TURN_CONTROLS;
 }
 
 static void check_camera(struct MatchSession *session)
@@ -222,6 +271,7 @@ int main(int argc, char **argv)
     BeginDrawing();
     EndDrawing();
     check_handoff(&session);
+    check_turn_controls(&session);
     locSetLanguage(UI_LANGUAGE_GERMAN);
     uiShowCenteredWarning("Layout validation");
     for (int i = 0; i < 5; i++)

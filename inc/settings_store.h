@@ -6,6 +6,7 @@
 #include "localization.h"
 #include "player.h"
 #include "ui_state.h"
+#include "turn_controls.h"
 
 struct PersistedSettings
 {
@@ -13,6 +14,7 @@ struct PersistedSettings
     enum UiWindowMode windowMode;
     enum UiLanguage language;
     int aiSpeed;
+    struct TurnControls controls;
     enum AiDifficulty aiDifficulty;
     enum PlayerType humanColor;
     unsigned long long totalPlaytimeSeconds;

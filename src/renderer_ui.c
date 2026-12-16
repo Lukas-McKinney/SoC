@@ -1,9 +1,11 @@
 #include "renderer_ui.h"
 
 #include "game_logic.h"
+#include "turn_controls.h"
 #include "localization.h"
 #include "match_session.h"
-#include "renderer.h"
+#include "renderer_internal.h"
+#include "board_rules.h"
 #include "ui_state.h"
 #include "netplay.h"
 
@@ -155,7 +157,7 @@ void DrawBuildPanel(const struct Map *map)
     if (openAmount < 0.98f)
     {
         DrawPanelFrame(panel, 0.12f, UiScaled(6.0f), UiScaled(8.0f), 0.10f, panelColor, borderColor);
-        DrawUiText(loc("Build (B)"), panelX + UiScaled(18.0f), panelY + UiScaled(14.0f), UiScaledFont(24), textColor);
+        DrawUiText(TextFormat(loc("Build (%c)"), gTurnControls.keys[SHORTCUT_BUILD]), panelX + UiScaled(18.0f), panelY + UiScaled(14.0f), UiScaledFont(24), textColor);
         if (!uiIsBuildPanelOpen())
         {
             return;
@@ -168,7 +170,7 @@ void DrawBuildPanel(const struct Map *map)
     }
 
     DrawPanelFrame(panel, 0.08f, UiScaled(6.0f), UiScaled(8.0f), 0.10f, panelColor, borderColor);
-    DrawUiText(loc("Build (B)"), panelX + UiScaled(18.0f), panelY + UiScaled(14.0f), UiScaledFont(24), textColor);
+    DrawUiText(TextFormat(loc("Build (%c)"), gTurnControls.keys[SHORTCUT_BUILD]), panelX + UiScaled(18.0f), panelY + UiScaled(14.0f), UiScaledFont(24), textColor);
 
     if (session && !matchSessionIsNetplay(session))
     {
@@ -215,7 +217,7 @@ void DrawTradeButton(const struct Map *map)
     const bool isPlayable = map->phase == GAME_PHASE_PLAY;
     DrawRectangleRounded(button, 0.18f, 8, isPlayable ? UiButtonFillColor() : UiDisabledFillColor());
     DrawRectangleLinesEx(button, 2.0f, UiPanelBorderColor());
-    DrawCenteredUiTextFitted(loc("Water Trade (W)"), button, 20, 14, 0.0f, isPlayable ? UiTextColor() : UiDisabledTextColor());
+    DrawCenteredUiTextFitted(TextFormat(loc("Water Trade (%c)"), gTurnControls.keys[SHORTCUT_WATER_TRADE]), button, 20, 14, 0.0f, isPlayable ? UiTextColor() : UiDisabledTextColor());
 }
 
 void DrawPlayerTradeButton(const struct Map *map)
@@ -224,7 +226,7 @@ void DrawPlayerTradeButton(const struct Map *map)
     const bool isPlayable = map->phase == GAME_PHASE_PLAY;
     DrawRectangleRounded(button, 0.18f, 8, isPlayable ? UiButtonFillColor() : UiDisabledFillColor());
     DrawRectangleLinesEx(button, 2.0f, UiPanelBorderColor());
-    DrawCenteredUiTextFitted(loc("Player Trade (T)"), button, 20, 14, 0.0f, isPlayable ? UiTextColor() : UiDisabledTextColor());
+    DrawCenteredUiTextFitted(TextFormat(loc("Player Trade (%c)"), gTurnControls.keys[SHORTCUT_PLAYER_TRADE]), button, 20, 14, 0.0f, isPlayable ? UiTextColor() : UiDisabledTextColor());
 }
 
 void DrawSettingsButton(void)
@@ -233,6 +235,10 @@ void DrawSettingsButton(void)
     DrawRectangleRounded(button, 0.18f, 8, UiButtonFillColor());
     DrawRectangleLinesEx(button, 2.0f, UiPanelBorderColor());
     DrawCenteredUiTextFitted(loc("Settings (Esc)"), button, 20, 14, 0.0f, UiTextColor());
+    const Rectangle controls = GetControlsButtonBounds();
+    DrawRectangleRounded(controls, 0.18f, 8, UiButtonFillColor());
+    DrawRectangleLinesEx(controls, 2.0f, UiPanelBorderColor());
+    DrawCenteredUiTextFitted("F1", controls, 20, 14, 0, UiTextColor());
 }
 
 void DrawSettingsModal(void)
@@ -1277,12 +1283,107 @@ static void DrawBoardNotice(const char *text, Color accent)
     EndScissorMode();
 }
 
+static const char *BuildHint(const struct Map *map)
+{
+    const struct MatchSession *session = matchSessionGetActive();
+    if (!session || session->room.watching || uiIsSettingsMenuOpen() || uiIsTradeMenuOpen() ||
+        uiIsPlayerTradeMenuOpen() || uiIsDevelopmentPlayConfirmOpen() || uiIsDevelopmentPurchaseConfirmOpen() ||
+        gameHasPendingDiscards(map) || gameNeedsThiefPlacement(map) || gameNeedsThiefVictimSelection(map) ||
+        gameHasWinner(map))
+    {
+        return NULL;
+    }
+    const Vector2 mouse = GetMousePosition();
+    if (uiGetBuildPanelOpenAmount() == 1 && CheckCollisionPointRec(mouse, GetBuildPanelBounds()))
+    {
+        const Rectangle cards[] = {GetBuildPanelRoadCardBounds(), GetBuildPanelSettlementCardBounds(),
+                                   GetBuildPanelCityCardBounds(), GetBuildPanelDevelopmentCardBounds()};
+        const char *tips[] = {"Connect to your road or building.", "Leave at least two edges between settlements.",
+                              "Upgrade one of your settlements.", "New cards can be played next turn."};
+        const struct PlayerState *player = CurrentPlayerState(map);
+        for (int i = 0; player && i < PURCHASE_COUNT; i++)
+        {
+            if (!CheckCollisionPointRec(mouse, cards[i]))
+            {
+                continue;
+            }
+            if (map->phase == GAME_PHASE_SETUP)
+            {
+                return map->setupNeedsRoad ? "Connect the road to your new settlement." : "Choose a highlighted corner.";
+            }
+            if (gameHasFreeRoadPlacements(map))
+            {
+                return "Place your free roads first.";
+            }
+            if (i == PURCHASE_DEVELOPMENT && map->developmentDeckCount == 0)
+            {
+                return "No development cards left.";
+            }
+            static char missing[160];
+            strcpy(missing, "Missing");
+            int count = 0;
+            for (int r = 0; r < 5; r++)
+            {
+                int need = gameBuildCosts[i][r] - player->resources[r];
+                if (need > 0)
+                {
+                    size_t used = strlen(missing);
+                    snprintf(missing + used, sizeof(missing) - used, "%s%d %s", count++ ? ", " : " ", need, locResourceName(r));
+                }
+            }
+            return count ? missing : tips[i];
+        }
+    }
+    if (!matchSessionLocalCanActOnCurrentDecision(session) || !CheckCollisionPointRec(mouse, GetBoardViewport()))
+    {
+        return NULL;
+    }
+    const struct GameActionContext context = gameActionDefaultContext();
+    const Vector2 origin = context.boardOrigin;
+    const float radius = context.boardRadius;
+    if (gBuildMode == BUILD_MODE_ROAD && gHoveredTileId >= 0 && gHoveredSideIndex >= 0)
+    {
+        if (IsSharedEdgeOccupied(map, gHoveredTileId, gHoveredSideIndex))
+        {
+            return "This edge already has a road.";
+        }
+        if (gameIsSetupRoadTurn(map) && !boardEdgeTouchesCorner(gHoveredTileId, gHoveredSideIndex,
+                map->setupSettlementTileId, map->setupSettlementCornerIndex, origin, radius))
+        {
+            return "Connect the road to your new settlement.";
+        }
+        if (!boardIsValidRoadPlacement(map, gHoveredTileId, gHoveredSideIndex, map->currentPlayer, origin, radius))
+        {
+            return "Connect to your road or building.";
+        }
+    }
+    if (gHoveredCornerTileId >= 0 && gHoveredCornerIndex >= 0)
+    {
+        if (gBuildMode == BUILD_MODE_SETTLEMENT)
+        {
+            return boardGetSettlementPlacementFailureReason(map, gHoveredCornerTileId, gHoveredCornerIndex,
+                                                             map->currentPlayer, origin, radius);
+        }
+        if (gBuildMode == BUILD_MODE_CITY)
+        {
+            return boardGetCityPlacementFailureReason(map, gHoveredCornerTileId, gHoveredCornerIndex, map->currentPlayer);
+        }
+    }
+    return NULL;
+}
+
 void DrawBoardFeedback(const struct Map *map)
 {
     // One fixed location, with warnings taking precedence over turn hints.
     if (uiHasCenteredWarning())
     {
         DrawBoardNotice(uiGetCenteredWarningText(), (Color){196, 66, 51, 255});
+        return;
+    }
+    const char *buildHint = BuildHint(map);
+    if (buildHint)
+    {
+        DrawBoardNotice(buildHint, UiPanelBorderColor());
         return;
     }
     if (uiHasCenteredStatus())
@@ -1299,6 +1400,11 @@ void DrawBoardFeedback(const struct Map *map)
         if (player >= PLAYER_RED && player <= PLAYER_BLACK)
             accent = UiReadablePlayerColor(player);
         DrawBoardNotice(uiGetCenteredStatusText(), accent);
+        return;
+    }
+    if (turnReminderVisible() && gameCanEndTurn(map))
+    {
+        DrawBoardNotice("Ready to end your turn? Click here to dismiss.", UiPanelBorderColor());
         return;
     }
     if (!map || gameHasWinner(map) || uiGetTurnAnnouncementEmphasis() <= 0.02f)
@@ -1320,7 +1426,7 @@ void DrawBoardFeedback(const struct Map *map)
     else if (gameNeedsThiefVictimSelection(map))
         hint = loc("Steal Resource");
     else if (ownTurn && !map->rolledThisTurn)
-        hint = loc("Roll Dice (Enter)");
+        hint = TextFormat(loc("Roll Dice (%c)"), gTurnControls.keys[SHORTCUT_ROLL]);
     else if (ownTurn && gameCanEndTurn(map))
         hint = loc("End Turn");
 
@@ -1820,7 +1926,7 @@ void DrawTurnPanel(const struct Map *map)
 
     UpdateTurnButtonAnimation(&gRollDiceButtonAnimation, rollDiceButton, rollButtonInteractive);
     UpdateTurnButtonAnimation(&gEndTurnButtonAnimation, endTurnButton, endTurnButtonInteractive);
-    DrawTurnActionButton(rollDiceButton, loc("Roll Dice (Enter)"), 22, rollButtonInteractive ? actionColor : mutedButton, rollButtonInteractive ? ColorBrightness(actionColor, -0.18f) : borderColor, rollButtonInteractive ? RAYWHITE : UiDisabledTextColor(), actionColor, &gRollDiceButtonAnimation);
+    DrawTurnActionButton(rollDiceButton, TextFormat(loc("Roll Dice (%c)"), gTurnControls.keys[SHORTCUT_ROLL]), 22, rollButtonInteractive ? actionColor : mutedButton, rollButtonInteractive ? ColorBrightness(actionColor, -0.18f) : borderColor, rollButtonInteractive ? RAYWHITE : UiDisabledTextColor(), actionColor, &gRollDiceButtonAnimation);
     DrawTurnActionButton(endTurnButton, loc("End Turn"), 22, endTurnButtonInteractive ? mutedButton : UiDisabledFillColor(), endTurnButtonInteractive ? borderColor : UiDisabledBorderColor(), endTurnButtonInteractive ? textColor : UiDisabledTextColor(), (Color){182, 141, 97, 255}, &gEndTurnButtonAnimation);
 }
 
