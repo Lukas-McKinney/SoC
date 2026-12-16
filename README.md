@@ -2,7 +2,7 @@
 
 Raylib-based Settlers of Catan prototype with procedural board rendering, playable match flow, hotseat support, and single-player AI opponents.
 
-## v0.3.0 development
+## v0.3.0
 
 Press **F5** to save a local game. Choose **Continue game** or press **F6** on the main menu for manual saves, autosaves and backups. See [local saves and recovery](docs/local-saves.md).
 
@@ -238,7 +238,7 @@ make RAYLIB_CFLAGS="..." RAYLIB_LIBS="..." OPENSSL_CFLAGS="..." OPENSSL_LIBS="..
 2. Select **Open Lobby**, then **Copy Invite**. Share the invitation privately. An occupied room can cause the host to generate a replacement code.
 3. In **Multiplayer → Join**, choose **Paste Invite** or press Ctrl+V. Check the endpoint and room before joining. Each human selects **Ready**, then the host selects **Start Match**.
 
-Use matching v0.2.0 clients. See the [private room guide](docs/remote-play.md) for verified WSS, spectators, chat, automatic rejoining and host checkpoints.
+Use matching v0.3.0 clients. See the [private room guide](docs/remote-play.md) for verified WSS, spectators, chat, automatic rejoining and host checkpoints.
 
 ## Internet Relay
 
@@ -340,12 +340,12 @@ Release packages include Raylib.
 
 ### Linux package
 
-Download the Linux x86-64 archive and checksum from [Releases](https://github.com/Lukas-McKinney/SoC/releases). Use a desktop with X11 or XWayland, OpenGL 3.3 and OpenSSL 3. For v0.2.0, run these commands from your downloads folder.
+Download the Linux x86-64 archive and checksum from [Releases](https://github.com/Lukas-McKinney/SoC/releases). Use a desktop with X11 or XWayland, OpenGL 3.3 and OpenSSL 3. For v0.3.0, run these commands from your downloads folder.
 
 ```bash
-sha256sum -c SoC-v0.2.0-linux-x86_64.sha256.txt
-tar -xzf SoC-v0.2.0-linux-x86_64.tar.gz
-cd SoC-v0.2.0-linux-x86_64
+sha256sum -c SoC-v0.3.0-linux-x86_64.sha256.txt
+tar -xzf SoC-v0.3.0-linux-x86_64.tar.gz
+cd SoC-v0.3.0-linux-x86_64
 ./settlers
 ```
 
