@@ -94,7 +94,9 @@ struct RelayClient
     size_t websocketSendPayloadSent;
 };
 
+#ifdef _WIN32
 static bool gSocketLayerReady = false;
+#endif
 static size_t gRelayTestSendChunk = 0u;
 static unsigned int gRelayTestSendDelayMs = 0u;
 
@@ -104,6 +106,19 @@ static bool set_socket_blocking_mode(RelaySocket socketHandle, bool blocking);
 static void set_socket_nodelay(RelaySocket socketHandle);
 static void close_socket_if_open(RelaySocket *socketHandle);
 static void disconnect_client(struct RelayClient *clients, int index, const char *reason);
+static bool room_occupied(const struct RelayClient *clients, const char *room, enum RelayRole role)
+{
+    for (int i = 0; i < RELAY_MAX_CLIENTS; i++)
+    {
+        if (clients[i].inUse && clients[i].handshakeComplete &&
+            clients[i].role == role && strcmp(clients[i].roomCode, room) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void pair_room(struct RelayClient *clients, int index);
 static void flush_client(struct RelayClient *clients, int index);
 static void process_client_input(struct RelayClient *clients, int index);
@@ -573,10 +588,11 @@ static bool parse_websocket_request(const char *requestText, char *roomCode, siz
 
     if (!copy_query_value(path, "room", roomCode, roomCodeSize))
     {
-        snprintf(roomCode, roomCodeSize, "%s", "default");
+        return false;
     }
 
-    if (!copy_query_value(path, "role", roleText, sizeof(roleText)))
+    if (!*roomCode || strspn(roomCode, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != strlen(roomCode) ||
+        !copy_query_value(path, "role", roleText, sizeof(roleText)))
     {
         return false;
     }
@@ -1087,24 +1103,6 @@ static void pair_room(struct RelayClient *clients, int index)
     int peerIndex = -1;
     struct RelayClient *client = NULL;
 
-    /* Diagnostic: dump client slot states for debugging pairing */
-    if (clients != NULL)
-    {
-        fprintf(stderr, "[relay] pair_room: dump clients\n");
-        for (int di = 0; di < RELAY_MAX_CLIENTS; di++)
-        {
-            fprintf(stderr, "  slot %d: inUse=%d handshake=%d paired=%d role=%d transport=%d room=%s\n",
-                    di,
-                    clients[di].inUse ? 1 : 0,
-                    clients[di].handshakeComplete ? 1 : 0,
-                    clients[di].paired ? 1 : 0,
-                    (int)clients[di].role,
-                    (int)clients[di].transportMode,
-                    clients[di].inUse ? clients[di].roomCode : "-");
-        }
-        fflush(stderr);
-    }
-
     if (clients == NULL || index < 0 || index >= RELAY_MAX_CLIENTS || !clients[index].inUse || !clients[index].handshakeComplete || clients[index].paired)
     {
         return;
@@ -1251,6 +1249,12 @@ static void process_client_input(struct RelayClient *clients, int index)
                         return;
                     }
 
+                    if (room_occupied(clients, roomCode, role))
+                    {
+                        send_http_text_response(client->socketHandle, 409, "Conflict", "room occupied");
+                        disconnect_client(clients, index, "room occupied");
+                        return;
+                    }
                     if (!send_websocket_upgrade_response(client->socketHandle, acceptKey))
                     {
                         disconnect_client(clients, index, "websocket upgrade failed");
@@ -1306,7 +1310,7 @@ static void process_client_input(struct RelayClient *clients, int index)
                     memcpy(line, client->recvBuffer, lineLength);
                     line[lineLength] = '\0';
                     normalize_handshake_line(line);
-                    if (!parse_handshake_line(line, roomCode, sizeof(roomCode), &role))
+                    if (!parse_handshake_line(line, roomCode, sizeof(roomCode), &role) || room_occupied(clients, roomCode, role))
                     {
                         disconnect_client(clients, index, "invalid handshake");
                         return;

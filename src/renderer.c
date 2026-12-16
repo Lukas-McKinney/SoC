@@ -239,7 +239,7 @@ void HandleMapInput(struct MatchSession *session)
                 }
             }
 
-            Rectangle confirmButton = {discardModal.x + 38.0f, discardModal.y + discardModal.height - 52.0f, discardModal.width - 76.0f, 36.0f};
+            Rectangle confirmButton = {discardModal.x + 38.0f, discardModal.y + discardModal.height - 48.0f, discardModal.width - 76.0f, 36.0f};
             if (CheckCollisionPointRec(mouse, confirmButton) &&
                 discardSelected == discardRequired &&
                 matchSessionSubmitAction(session,
@@ -564,7 +564,7 @@ void HandleMapInput(struct MatchSession *session)
             if (played && type == DEVELOPMENT_CARD_ROAD_BUILDING)
             {
                 gBuildMode = BUILD_MODE_ROAD;
-                uiSetBuildPanelOpen(true);
+                uiSetBuildPanelOpen(false);
                 if (!HasAnyValidRoadPlacement(map, boardOrigin, radius))
                 {
                     gBuildMode = BUILD_MODE_NONE;
@@ -594,7 +594,8 @@ void HandleMapInput(struct MatchSession *session)
         return;
     }
 
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+    if (uiGetTradeMenuOpenAmount() <= 0.01f && uiGetPlayerTradeMenuOpenAmount() <= 0.01f &&
+        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
         ((!uiIsBuildPanelOpen() && CheckCollisionPointRec(mouse, buildPanel)) ||
          (uiIsBuildPanelOpen() && CheckCollisionPointRec(mouse, buildHeaderToggle) &&
           !CheckCollisionPointRec(mouse, buildButton) &&
@@ -676,175 +677,6 @@ void HandleMapInput(struct MatchSession *session)
         return;
     }
 
-    if (!uiIsDevelopmentPlayConfirmOpen() &&
-        !uiIsDevelopmentPurchaseConfirmOpen() &&
-        !uiIsDiceRolling() &&
-        IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
-    {
-        enum DevelopmentCardType hoveredCardType = DEVELOPMENT_CARD_COUNT;
-        if (GetHoveredDevelopmentHandCard(map, &hoveredCardType) &&
-            CanOpenDevelopmentPlayOverlay(map, hoveredCardType, boardOrigin, radius))
-        {
-            gDevelopmentPlayPrimaryResource = RESOURCE_WOOD;
-            gDevelopmentPlaySecondaryResource = RESOURCE_WHEAT;
-            gBuildMode = BUILD_MODE_NONE;
-            uiSetBuildPanelOpen(false);
-            uiSetDevelopmentPurchaseConfirmOpen(false);
-            uiSetTradeMenuOpen(false);
-            uiSetPlayerTradeMenuOpen(false);
-            uiSetDevelopmentPlayCardType(hoveredCardType);
-            uiSetDevelopmentPlayConfirmOpen(true);
-            return;
-        }
-        if (GetHoveredDevelopmentHandCard(map, &hoveredCardType))
-        {
-            if (hoveredCardType == DEVELOPMENT_CARD_VICTORY_POINT)
-            {
-                uiShowCenteredWarning(loc("Victory point cards are counted automatically."));
-            }
-            else if (map->players[map->currentPlayer].developmentCards[hoveredCardType] <=
-                     map->players[map->currentPlayer].newlyPurchasedDevelopmentCards[hoveredCardType] ||
-                     map->playedDevelopmentCardThisTurn)
-            {
-                uiShowCenteredWarning(loc("Development cards can't be played the turn you buy them.\nOnly 1 development card can be played per turn."));
-            }
-            return;
-        }
-    }
-
-    if (hasFreeRoadPlacements)
-    {
-        gBuildMode = BUILD_MODE_ROAD;
-    }
-    else if (needsThiefPlacement)
-    {
-        gBuildMode = BUILD_MODE_NONE;
-    }
-    else if (setupSettlementMode)
-    {
-        gBuildMode = BUILD_MODE_SETTLEMENT;
-    }
-    else if (setupRoadMode)
-    {
-        gBuildMode = BUILD_MODE_ROAD;
-        uiSetBuildPanelOpen(true);
-    }
-    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, buildButton) && canBuyRoad && warn_if_roll_required_first(map))
-    {
-        return;
-    }
-    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, buildButton) && canBuyRoad)
-    {
-        gBuildMode = BUILD_MODE_ROAD;
-        return;
-    }
-    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, settlementButton) && canBuySettlement && warn_if_roll_required_first(map))
-    {
-        return;
-    }
-    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, settlementButton) && canBuySettlement)
-    {
-        gBuildMode = BUILD_MODE_SETTLEMENT;
-        return;
-    }
-    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, cityButton) && canBuyCity && warn_if_roll_required_first(map))
-    {
-        return;
-    }
-    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, cityButton) && canBuyCity)
-    {
-        gBuildMode = BUILD_MODE_CITY;
-        return;
-    }
-    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, devButton) && canAffordDevelopmentPurchase && warn_if_roll_required_first(map))
-    {
-        return;
-    }
-    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, devButton) && canBuyDevelopment)
-    {
-        uiSetDevelopmentPurchaseConfirmOpen(true);
-        return;
-    }
-
-    if (humanControlledTurn &&
-        gameCanRollDice(map) &&
-        !uiIsDiceRolling() &&
-        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-        CheckCollisionPointRec(mouse, rollDiceButton))
-    {
-        if (matchSessionShouldAnimateLocalRoll(session))
-        {
-            uiStartDiceRollAnimation();
-        }
-        else
-        {
-            matchSessionSubmitAction(session,
-                                     &(struct GameAction){.type = GAME_ACTION_ROLL_DICE},
-                                     &actionContext,
-                                     NULL);
-        }
-        return;
-    }
-
-    if (humanControlledTurn &&
-        gameCanRollDice(map) &&
-        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-        CheckCollisionPointRec(mouse, endTurnButton))
-    {
-        uiShowCenteredWarning(loc("Roll the dice first."));
-        return;
-    }
-
-    if (humanControlledTurn &&
-        gameCanEndTurn(map) &&
-        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-        CheckCollisionPointRec(mouse, endTurnButton))
-    {
-        if (matchSessionSubmitAction(session,
-                                     &(struct GameAction){.type = GAME_ACTION_END_TURN},
-                                     &actionContext,
-                                     NULL))
-        {
-            gBuildMode = BUILD_MODE_NONE;
-            gHoveredTileId = -1;
-            gHoveredSideIndex = -1;
-            gHoveredCornerTileId = -1;
-            gHoveredCornerIndex = -1;
-        }
-        return;
-    }
-
-    if (map->phase == GAME_PHASE_PLAY &&
-        !hasFreeRoadPlacements &&
-        !needsThiefPlacement &&
-        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-        CheckCollisionPointRec(mouse, tradeButton))
-    {
-        if (warn_if_roll_required_first(map))
-        {
-            return;
-        }
-        NormalizeMaritimeTradeSelection(map);
-        uiToggleTradeMenu();
-        uiSetPlayerTradeMenuOpen(false);
-        return;
-    }
-
-    if (map->phase == GAME_PHASE_PLAY &&
-        !hasFreeRoadPlacements &&
-        !needsThiefPlacement &&
-        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-        CheckCollisionPointRec(mouse, playerTradeButton))
-    {
-        if (warn_if_roll_required_first(map))
-        {
-            return;
-        }
-        uiTogglePlayerTradeMenu();
-        uiSetTradeMenuOpen(false);
-        return;
-    }
-
     if (uiGetPlayerTradeMenuOpenAmount() > 0.01f && map->phase == GAME_PHASE_PLAY)
     {
         NormalizePlayerTradeSelection(map);
@@ -899,8 +731,8 @@ void HandleMapInput(struct MatchSession *session)
             }
         }
 
-        Rectangle tradeMinus = {tradeModal.x + 118.0f, tradeModal.y + 286.0f, 28.0f, 28.0f};
-        Rectangle tradePlus = {tradeModal.x + 314.0f, tradeModal.y + 286.0f, 28.0f, 28.0f};
+        Rectangle tradeMinus = GetTradeAmountButtonBounds(tradeModal, false);
+        Rectangle tradePlus = GetTradeAmountButtonBounds(tradeModal, true);
         const int maxTradeAmount = map->players[map->currentPlayer].resources[gTradeGiveResource] / gameGetMaritimeTradeRate(map, (enum ResourceType)gTradeGiveResource);
         if (CheckCollisionPointRec(mouse, tradeMinus) && gTradeAmount > 1)
         {
@@ -913,7 +745,7 @@ void HandleMapInput(struct MatchSession *session)
             return;
         }
 
-        Rectangle confirmButton = {tradeModal.x + 26.0f, tradeModal.y + tradeModal.height - 48.0f, 388.0f, 34.0f};
+        Rectangle confirmButton = GetTradeConfirmBounds(tradeModal);
         if (CheckCollisionPointRec(mouse, confirmButton) &&
             matchSessionSubmitAction(session,
                                      &(struct GameAction){
@@ -1056,6 +888,183 @@ void HandleMapInput(struct MatchSession *session)
             }
             return;
         }
+    }
+
+    if (uiGetTradeMenuOpenAmount() > 0.01f || uiGetPlayerTradeMenuOpenAmount() > 0.01f)
+    {
+        return;
+    }
+
+    if (!uiIsDevelopmentPlayConfirmOpen() &&
+        !uiIsDevelopmentPurchaseConfirmOpen() &&
+        !uiIsDiceRolling() &&
+        IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    {
+        enum DevelopmentCardType hoveredCardType = DEVELOPMENT_CARD_COUNT;
+        if (GetHoveredDevelopmentHandCard(map, &hoveredCardType) &&
+            CanOpenDevelopmentPlayOverlay(map, hoveredCardType, boardOrigin, radius))
+        {
+            gDevelopmentPlayPrimaryResource = RESOURCE_WOOD;
+            gDevelopmentPlaySecondaryResource = RESOURCE_WHEAT;
+            gBuildMode = BUILD_MODE_NONE;
+            uiSetBuildPanelOpen(false);
+            uiSetDevelopmentPurchaseConfirmOpen(false);
+            uiSetTradeMenuOpen(false);
+            uiSetPlayerTradeMenuOpen(false);
+            uiSetDevelopmentPlayCardType(hoveredCardType);
+            uiSetDevelopmentPlayConfirmOpen(true);
+            return;
+        }
+        if (GetHoveredDevelopmentHandCard(map, &hoveredCardType))
+        {
+            if (hoveredCardType == DEVELOPMENT_CARD_VICTORY_POINT)
+            {
+                uiShowCenteredWarning(loc("Victory point cards are counted automatically."));
+            }
+            else if (map->players[map->currentPlayer].developmentCards[hoveredCardType] <=
+                     map->players[map->currentPlayer].newlyPurchasedDevelopmentCards[hoveredCardType] ||
+                     map->playedDevelopmentCardThisTurn)
+            {
+                uiShowCenteredWarning(loc("Development cards can't be played the turn you buy them.\nOnly 1 development card can be played per turn."));
+            }
+            return;
+        }
+    }
+
+    if (hasFreeRoadPlacements)
+    {
+        gBuildMode = BUILD_MODE_ROAD;
+    }
+    else if (needsThiefPlacement)
+    {
+        gBuildMode = BUILD_MODE_NONE;
+    }
+    else if (setupSettlementMode)
+    {
+        gBuildMode = BUILD_MODE_SETTLEMENT;
+    }
+    else if (setupRoadMode)
+    {
+        gBuildMode = BUILD_MODE_ROAD;
+        uiSetBuildPanelOpen(false);
+    }
+    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, buildButton) && canBuyRoad && warn_if_roll_required_first(map))
+    {
+        return;
+    }
+    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, buildButton) && canBuyRoad)
+    {
+        gBuildMode = BUILD_MODE_ROAD;
+        uiSetBuildPanelOpen(false);
+        return;
+    }
+    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, settlementButton) && canBuySettlement && warn_if_roll_required_first(map))
+    {
+        return;
+    }
+    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, settlementButton) && canBuySettlement)
+    {
+        gBuildMode = BUILD_MODE_SETTLEMENT;
+        uiSetBuildPanelOpen(false);
+        return;
+    }
+    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, cityButton) && canBuyCity && warn_if_roll_required_first(map))
+    {
+        return;
+    }
+    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, cityButton) && canBuyCity)
+    {
+        gBuildMode = BUILD_MODE_CITY;
+        uiSetBuildPanelOpen(false);
+        return;
+    }
+    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, devButton) && canAffordDevelopmentPurchase && warn_if_roll_required_first(map))
+    {
+        return;
+    }
+    else if (!hasFreeRoadPlacements && uiIsBuildPanelOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, devButton) && canBuyDevelopment)
+    {
+        uiSetDevelopmentPurchaseConfirmOpen(true);
+        return;
+    }
+
+    if (humanControlledTurn &&
+        gameCanRollDice(map) &&
+        !uiIsDiceRolling() &&
+        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        CheckCollisionPointRec(mouse, rollDiceButton))
+    {
+        if (matchSessionShouldAnimateLocalRoll(session))
+        {
+            uiStartDiceRollAnimation();
+        }
+        else
+        {
+            matchSessionSubmitAction(session,
+                                     &(struct GameAction){.type = GAME_ACTION_ROLL_DICE},
+                                     &actionContext,
+                                     NULL);
+        }
+        return;
+    }
+
+    if (humanControlledTurn &&
+        gameCanRollDice(map) &&
+        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        CheckCollisionPointRec(mouse, endTurnButton))
+    {
+        uiShowCenteredWarning(loc("Roll the dice first."));
+        return;
+    }
+
+    if (humanControlledTurn &&
+        gameCanEndTurn(map) &&
+        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        CheckCollisionPointRec(mouse, endTurnButton))
+    {
+        if (matchSessionSubmitAction(session,
+                                     &(struct GameAction){.type = GAME_ACTION_END_TURN},
+                                     &actionContext,
+                                     NULL))
+        {
+            gBuildMode = BUILD_MODE_NONE;
+            gHoveredTileId = -1;
+            gHoveredSideIndex = -1;
+            gHoveredCornerTileId = -1;
+            gHoveredCornerIndex = -1;
+        }
+        return;
+    }
+
+    if (map->phase == GAME_PHASE_PLAY &&
+        !hasFreeRoadPlacements &&
+        !needsThiefPlacement &&
+        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        CheckCollisionPointRec(mouse, tradeButton))
+    {
+        if (warn_if_roll_required_first(map))
+        {
+            return;
+        }
+        NormalizeMaritimeTradeSelection(map);
+        uiToggleTradeMenu();
+        uiSetPlayerTradeMenuOpen(false);
+        return;
+    }
+
+    if (map->phase == GAME_PHASE_PLAY &&
+        !hasFreeRoadPlacements &&
+        !needsThiefPlacement &&
+        IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        CheckCollisionPointRec(mouse, playerTradeButton))
+    {
+        if (warn_if_roll_required_first(map))
+        {
+            return;
+        }
+        uiTogglePlayerTradeMenu();
+        uiSetTradeMenuOpen(false);
+        return;
     }
 
     gHoveredTileId = -1;

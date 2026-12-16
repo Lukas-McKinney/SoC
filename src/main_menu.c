@@ -133,6 +133,13 @@ static char gMainMenuMultiplayerError[96] = {0};
 static double gInviteCopiedUntil;
 static bool gInvalidInvite;
 
+static bool gWatching;
+
+bool MainMenuIsWatching(void)
+{
+    return gWatching;
+}
+
 static void GenerateRoomCode(void)
 {
     static const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -276,7 +283,8 @@ enum MainMenuAction HandleMainMenuInput(void)
         if (CheckCollisionPointRec(mouse, layout.hostModeButton))
         {
             gMainMenuMultiplayerMode = MAIN_MENU_MULTIPLAYER_HOST;
-            /* default to host address so users can enter a websocket/relay address immediately */
+            gWatching = false;
+            GenerateRoomCode();
             gMainMenuMultiplayerField = MAIN_MENU_MULTIPLAYER_FIELD_HOST_ADDRESS;
             gMainMenuMultiplayerError[0] = '\0';
             NormalizeMultiplayerSelection();
@@ -285,6 +293,7 @@ enum MainMenuAction HandleMainMenuInput(void)
         if (CheckCollisionPointRec(mouse, layout.joinModeButton))
         {
             gMainMenuMultiplayerMode = MAIN_MENU_MULTIPLAYER_JOIN;
+            MainMenuSetMultiplayerRoomCode("");
             gMainMenuMultiplayerField = MAIN_MENU_MULTIPLAYER_FIELD_HOST_ADDRESS;
             gMainMenuMultiplayerError[0] = '\0';
             NormalizeMultiplayerSelection();
@@ -318,6 +327,11 @@ enum MainMenuAction HandleMainMenuInput(void)
             {
                 CopyRelayInvite();
             }
+            return MAIN_MENU_ACTION_NONE;
+        }
+        if (gMainMenuMultiplayerMode == MAIN_MENU_MULTIPLAYER_JOIN && CheckCollisionPointRec(mouse, layout.generateButton))
+        {
+            gWatching = !gWatching;
             return MAIN_MENU_ACTION_NONE;
         }
         if (gMainMenuMultiplayerMode == MAIN_MENU_MULTIPLAYER_HOST &&
@@ -547,6 +561,10 @@ enum MainMenuAction HandleMainMenuInput(void)
     }
     if (CheckCollisionPointRec(mouse, GetMultiplayerButtonBounds()))
     {
+        if (gMainMenuMultiplayerMode == MAIN_MENU_MULTIPLAYER_HOST)
+        {
+            GenerateRoomCode();
+        }
         MainMenuSetMultiplayerOpen(true);
         gMainMenuPopupStartAction = MAIN_MENU_ACTION_NONE;
         gMainMenuStatisticsOpen = false;
@@ -883,10 +901,7 @@ static struct MultiplayerPopupLayout BuildMultiplayerPopupLayout(void)
     layout.portField.width -= 212.0f;
     layout.inviteButton = (Rectangle){layout.portField.x + 214.0f, layout.portField.y, 202.0f, largeFieldH};
     layout.generateButton = (Rectangle){layout.inviteButton.x, layout.roomCodeField.y, 202.0f, largeFieldH};
-    if (!joinMode)
-    {
-        layout.roomCodeField.width -= 212.0f;
-    }
+    layout.roomCodeField.width -= 212.0f;
     layout.confirmButton = (Rectangle){panel.x + 26.0f, panel.y + panel.height - 58.0f, panel.width - 168.0f, 38.0f};
     layout.cancelButton = (Rectangle){panel.x + panel.width - 122.0f, panel.y + panel.height - 58.0f, 94.0f, 38.0f};
     layout.closeButton = (Rectangle){panel.x + panel.width - 42.0f, panel.y + 14.0f, 24.0f, 24.0f};
@@ -1031,6 +1046,13 @@ void MainMenuSetMultiplayerRoomCode(const char *code)
 {
     const bool relayModeBefore = MultiplayerRelayModeRequested();
     snprintf(gMainMenuMultiplayerRoomCode, sizeof(gMainMenuMultiplayerRoomCode), "%s", code != NULL ? code : "");
+    if (relayModeBefore && !MultiplayerRelayModeRequested())
+    {
+        struct PersistedSettings saved;
+        settingsStoreLoad(&saved);
+        MainMenuSetMultiplayerHostAddress(saved.multiplayerHostAddress);
+        MainMenuSetMultiplayerPort(saved.multiplayerPort);
+    }
     if (!relayModeBefore && MultiplayerRelayModeRequested())
     {
         SyncMultiplayerRelayDefaults();
@@ -1410,6 +1432,10 @@ static void DrawMultiplayerPopup(void)
     {
         DrawMenuButton(layout.generateButton, loc("New Code"), sectionFill, borderColor, textColor, false);
     }
+    else
+    {
+        DrawMenuButton(layout.generateButton, gWatching ? "Spectator" : "Player", sectionFill, borderColor, textColor, false);
+    }
     const float statusY = layout.confirmButton.y - 48.0f;
     if (gMainMenuMultiplayerError[0] != '\0')
     {
@@ -1652,11 +1678,12 @@ static void HandleMultiplayerKeyboardInput(void)
     {
         const bool relayModeBeforeEdit = MultiplayerRelayModeRequested();
         RemoveMultiplayerFieldChar(activeBuffer);
-        if (gMainMenuMultiplayerField == MAIN_MENU_MULTIPLAYER_FIELD_ROOM_CODE &&
-            !relayModeBeforeEdit &&
-            MultiplayerRelayModeRequested())
+        if (relayModeBeforeEdit && !MultiplayerRelayModeRequested())
         {
-            SyncMultiplayerRelayDefaults();
+            struct PersistedSettings saved;
+            settingsStoreLoad(&saved);
+            MainMenuSetMultiplayerHostAddress(saved.multiplayerHostAddress);
+            MainMenuSetMultiplayerPort(saved.multiplayerPort);
         }
         gMainMenuMultiplayerError[0] = '\0';
     }
@@ -1832,16 +1859,17 @@ static void SyncMultiplayerRelayDefaults(void)
         return;
     }
 
-    if (gMainMenuMultiplayerPortText[0] == '\0' || parsedPort == (long)NETPLAY_DEFAULT_PORT)
+    struct PersistedSettings saved;
+    settingsStoreLoad(&saved);
+    if (saved.relayHost[0] && (!gMainMenuMultiplayerHostAddress[0] ||
+        (strcmp(saved.multiplayerHostAddress, gMainMenuMultiplayerHostAddress) == 0 && parsedPort == saved.multiplayerPort)))
+    {
+        MainMenuSetMultiplayerHostAddress(saved.relayHost);
+        MainMenuSetMultiplayerPort(saved.relayPort);
+    }
+    else if (!parsedPort || parsedPort == NETPLAY_DEFAULT_PORT)
     {
         MainMenuSetMultiplayerPort(443u);
-    }
-
-    if (strcmp(gMainMenuMultiplayerHostAddress, "127.0.0.1") == 0 ||
-        strcmp(gMainMenuMultiplayerHostAddress, "localhost") == 0 ||
-        strcmp(gMainMenuMultiplayerHostAddress, "::1") == 0)
-    {
-        gMainMenuMultiplayerHostAddress[0] = '\0';
     }
 }
 
@@ -1854,6 +1882,11 @@ static bool ValidateMultiplayerConfig(char *message, size_t messageSize)
     NormalizeMultiplayerSelection();
     TrimMultiplayerHostAddress();
 
+    if (relayMode && strspn(gMainMenuMultiplayerRoomCode, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != strlen(gMainMenuMultiplayerRoomCode))
+    {
+        snprintf(message, messageSize, "Invalid room code");
+        return false;
+    }
     if (gMainMenuMultiplayerLocalColor == gMainMenuMultiplayerRemoteColor)
     {
         snprintf(message, messageSize, "%s", loc("Colors must differ."));

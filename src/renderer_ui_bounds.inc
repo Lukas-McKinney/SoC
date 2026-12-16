@@ -66,9 +66,20 @@ Rectangle GetGameLogBackToTopButtonBounds(void)
 
 Rectangle GetTradeModalBounds(void)
 {
-    const float panelWidth = UiScaled(460.0f);
-    const float panelHeight = UiScaled(380.0f);
+    const float panelWidth = 460.0f;
+    const float panelHeight = 380.0f;
     return (Rectangle){(float)GetScreenWidth() * 0.5f - panelWidth * 0.5f, (float)GetScreenHeight() * 0.5f - panelHeight * 0.5f, panelWidth, panelHeight};
+}
+
+Rectangle GetTradeAmountButtonBounds(Rectangle panel, bool increase)
+{
+    const float x = panel.x + panel.width * 0.5f + (increase ? 84 : -112);
+    return (Rectangle){x, panel.y + 276, 28, 28};
+}
+
+Rectangle GetTradeConfirmBounds(Rectangle panel)
+{
+    return (Rectangle){panel.x + 26, panel.y + panel.height - 48, panel.width - 52, 34};
 }
 
 Rectangle GetSettingsModalBounds(void)
@@ -104,8 +115,8 @@ Rectangle GetSettingsMultiplayerPanelBounds(void)
 
 Rectangle GetPlayerTradeModalBounds(void)
 {
-    const float panelWidth = UiScaled(440.0f);
-    const float panelHeight = UiScaled(430.0f);
+    const float panelWidth = 440.0f;
+    const float panelHeight = 430.0f;
     return (Rectangle){(float)GetScreenWidth() * 0.5f - panelWidth * 0.5f, (float)GetScreenHeight() * 0.5f - panelHeight * 0.5f, panelWidth, panelHeight};
 }
 
@@ -130,8 +141,8 @@ Rectangle GetIncomingTradeOfferDeclineButtonBounds(void)
 
 Rectangle GetDiscardModalBounds(void)
 {
-    const float panelWidth = UiScaled(390.0f);
-    const float panelHeight = UiScaled(360.0f);
+    const float panelWidth = 390.0f;
+    const float panelHeight = 360.0f;
     return (Rectangle){(float)GetScreenWidth() * 0.5f - panelWidth * 0.5f, (float)GetScreenHeight() * 0.5f - panelHeight * 0.5f, panelWidth, panelHeight};
 }
 
@@ -140,6 +151,14 @@ Rectangle GetThiefVictimModalBounds(void)
     const float panelWidth = UiScaled(430.0f);
     const float panelHeight = UiScaled(190.0f);
     return (Rectangle){(float)GetScreenWidth() * 0.5f - panelWidth * 0.5f, (float)GetScreenHeight() * 0.5f - panelHeight * 0.5f, panelWidth, panelHeight};
+}
+
+// Reserve the raised hand between the awards and the turn controls.
+static Rectangle HandArea(void)
+{
+    const float left = UiScaled(248);
+    const float right = GetTurnPanelBounds().x - UiScaled(12);
+    return (Rectangle){left, GetScreenHeight() - 166, right - left, 166};
 }
 
 Rectangle GetBuildPanelBounds(void)
@@ -151,7 +170,18 @@ Rectangle GetBuildPanelBounds(void)
     const float panelWidth = closedWidth + (openWidth - closedWidth) * uiGetBuildPanelOpenAmount();
     const float panelHeight = closedHeight + (openHeight - closedHeight) * uiGetBuildPanelOpenAmount();
     const float margin = UiScaled(24.0f);
-    return (Rectangle){(float)GetScreenWidth() - panelWidth - margin, (float)GetScreenHeight() - panelHeight - margin, panelWidth, panelHeight};
+    const Rectangle trade = GetPlayerTradeButtonBounds();
+    const Rectangle hand = HandArea();
+    const float bottom = GetScreenHeight() - margin;
+    if (bottom - panelHeight >= trade.y + trade.height + UiScaled(10))
+    {
+        return (Rectangle){GetScreenWidth() - margin - panelWidth, bottom - panelHeight, panelWidth, panelHeight};
+    }
+    // Allow room for all five stacks while the build menu expands.
+    const float handWidth = 146 + (DEVELOPMENT_CARD_COUNT - 1) * 82;
+    const bool compact = hand.width < handWidth + openWidth + UiScaled(12);
+    const float y = (compact ? hand.y - UiScaled(12) : bottom) - panelHeight;
+    return (Rectangle){hand.x + hand.width - panelWidth, y, panelWidth, panelHeight};
 }
 
 Rectangle GetBuildPanelHeaderBounds(void)

@@ -69,6 +69,7 @@ static bool gNetplayLobbyRevealEndpoint = false;
 
 /* Keep launch/bootstrap helpers file-local while keeping the main loop readable. */
 #include "soc_launch.inc"
+#include "soc_room.inc"
 
 int main(int argc, char **argv)
 {
@@ -182,6 +183,7 @@ int main(int argc, char **argv)
     while (!WindowShouldClose() && !shouldQuit)
     {
         SetWindowTitle(loc("Catan Map"));
+        const bool chatting = appScreen != APP_SCREEN_MAIN_MENU && HandleRoomKeys(&session);
         if (appScreen == APP_SCREEN_MAIN_MENU)
         {
             switch (HandleMainMenuInput())
@@ -254,6 +256,7 @@ int main(int argc, char **argv)
                                                MainMenuGetMultiplayerHostAddress(),
                                                MainMenuGetMultiplayerPort(),
                                                MainMenuGetMultiplayerRoomCode());
+                    session.room.watching = MainMenuIsWatching();
                     if (!matchSessionOpenPrivateClientRelay(&session,
                                                             MainMenuGetMultiplayerPort(),
                                                             MainMenuGetMultiplayerRoomCode()))
@@ -282,6 +285,11 @@ int main(int argc, char **argv)
                     }
                 }
 
+                session.room.watching = MainMenuIsWatching();
+                if (session.room.watching)
+                {
+                    session.localPlayer = PLAYER_NONE;
+                }
                 MainMenuSetMultiplayerOpen(false);
                 gNetplayLobbyRevealEndpoint = false;
                 appScreen = APP_SCREEN_NETPLAY_LOBBY;
@@ -317,7 +325,13 @@ int main(int argc, char **argv)
                 continue;
             }
 
-            switch (HandleNetplayLobbyInput(&session))
+            if (session.relayTransport && !session.room.endpointSaved &&
+                (session.isHost ? netplayIsConnected(session.netplay) : session.ready))
+            {
+                settingsStoreRememberRelay(session.relayServerAddress, session.relayServerPort);
+                session.room.endpointSaved = true;
+            }
+            switch (chatting ? NETPLAY_LOBBY_ACTION_NONE : HandleNetplayLobbyInput(&session))
             {
             case NETPLAY_LOBBY_ACTION_RETURN_TO_MENU:
                 matchSessionShutdown(&session);
@@ -361,11 +375,18 @@ int main(int argc, char **argv)
                 uiBeginMatch();
             }
             updateUiState(&session.map);
-            gameHandleInactivityTimeout(&session.map);
+            if (!matchSessionIsNetplay(&session))
+            {
+                gameHandleInactivityTimeout(&session.map);
+            }
 
             const bool aiControlledDecision = matchSessionShouldRunAi(&session) && aiControlsActiveDecision(&session.map);
             const bool localControlledDecision = matchSessionLocalCanActOnCurrentDecision(&session);
-            if (aiControlledDecision)
+            if (chatting)
+            {
+                // Consume Enter and shortcuts while editing a room message.
+            }
+            else if (aiControlledDecision)
             {
                 handleUiGlobalInput();
                 HandleMapInput(&session);
@@ -436,43 +457,14 @@ int main(int argc, char **argv)
             {
                 if (matchSessionIsNetplay(&session))
                 {
-                    if (!matchSessionIsHost(&session))
+                    if (gameHasWinner(&session.map))
                     {
-                        uiShowCenteredWarning(loc("Only the host can restart private multiplayer."));
-                        continue;
+                        matchSessionToggleReady(&session);
                     }
-
-                    for (int player = PLAYER_RED; player <= PLAYER_BLACK; player++)
+                    else
                     {
-                        const enum MatchSeatAuthority authority = matchSessionGetSeatAuthority(&session, (enum PlayerType)player);
-                        const enum PlayerControlMode controlMode = session.map.players[player].controlMode;
-                        if (!playerControlModeIsActive(controlMode))
-                        {
-                            session.map.players[player].controlMode = PLAYER_CONTROL_DISABLED;
-                            session.map.players[player].aiDifficulty = AI_DIFFICULTY_EASY;
-                        }
-                        else if (authority == MATCH_SEAT_AI || playerControlModeIsAi(controlMode))
-                        {
-                            session.map.players[player].controlMode = PLAYER_CONTROL_AI;
-                            session.map.players[player].aiDifficulty = aiDifficulty;
-                        }
-                        else
-                        {
-                            session.map.players[player].controlMode = PLAYER_CONTROL_HUMAN;
-                            session.map.players[player].aiDifficulty = AI_DIFFICULTY_EASY;
-                        }
+                        uiShowCenteredWarning("Rematch voting opens after the game.");
                     }
-
-                    if (!matchSessionRestartNetplayMatch(&session))
-                    {
-                        uiShowCenteredWarning(loc("Private multiplayer error"));
-                        continue;
-                    }
-
-                    aiResetController();
-                    uiResetForNewGame();
-                    uiBeginMatch();
-                    settingsStoreSaveCurrent();
                     continue;
                 }
 
@@ -528,6 +520,10 @@ int main(int argc, char **argv)
             DrawProfileBadge();
         }
 
+        if (appScreen != APP_SCREEN_MAIN_MENU && matchSessionIsNetplay(&session))
+        {
+            DrawRoomStatus(&session, appScreen == APP_SCREEN_NETPLAY_LOBBY);
+        }
         EndDrawing();
     }
 
@@ -581,9 +577,7 @@ static enum NetplayLobbyAction HandleNetplayLobbyInput(struct MatchSession *sess
         return NETPLAY_LOBBY_ACTION_NONE;
     }
 
-    if (session != NULL &&
-        matchSessionIsHost(session) &&
-        !matchSessionHasStarted(session))
+    if (session != NULL && !matchSessionHasStarted(session))
     {
         for (int player = PLAYER_RED; player <= PLAYER_BLACK; player++)
         {
@@ -597,7 +591,14 @@ static enum NetplayLobbyAction HandleNetplayLobbyInput(struct MatchSession *sess
 
             if (CheckCollisionPointRec(mouse, card))
             {
-                (void)matchSessionHostToggleNetplayLobbySeat(session, (enum PlayerType)player);
+                if (!session->isHost || IsKeyDown(KEY_LEFT_SHIFT))
+                {
+                    matchSessionChooseColor(session, player);
+                }
+                else
+                {
+                    matchSessionHostToggleNetplayLobbySeat(session, player);
+                }
                 return NETPLAY_LOBBY_ACTION_NONE;
             }
         }
@@ -655,6 +656,10 @@ static enum NetplayLobbyAction HandleNetplayLobbyInput(struct MatchSession *sess
         return NETPLAY_LOBBY_ACTION_START_MATCH;
     }
 
+    if (CheckCollisionPointRec(mouse, primaryButton))
+    {
+        matchSessionToggleReady(session);
+    }
     return NETPLAY_LOBBY_ACTION_NONE;
 }
 
@@ -914,17 +919,11 @@ static void DrawNetplayLobby(const struct MatchSession *session)
             displayedDifficulty = session->map.players[player].aiDifficulty;
             snprintf(detailLine, sizeof(detailLine), "%s", aiDifficultyLabel(session->map.players[player].aiDifficulty));
         }
-        else if (matchSessionGetLocalPlayer(session) == player)
-        {
-            snprintf(detailLine, sizeof(detailLine), "%s", uiGetProfileName());
-        }
-        else if (matchSessionGetConnectionStatus(session) != MATCH_CONNECTION_CONNECTED)
-        {
-            snprintf(detailLine, sizeof(detailLine), "%s", NetplayLobbyStatusLabel(session));
-        }
         else
         {
-            snprintf(detailLine, sizeof(detailLine), "%s", loc("Connected"));
+            snprintf(detailLine, sizeof(detailLine), "%.22s   %s",
+                     session->room.names[player][0] ? session->room.names[player] : "Open",
+                     session->room.confirmed[player] ? "Ready" : "");
         }
 
         DrawRectangleRounded((Rectangle){card.x + 4.0f, card.y + 6.0f, card.width, card.height}, 0.18f, 8, Fade(BLACK, 0.12f));
@@ -960,16 +959,21 @@ static void DrawNetplayLobby(const struct MatchSession *session)
     }
     else if (matchSessionIsHost(session) && !hostCanStart)
     {
-        DrawUiText(loc("Host can start once a remote seat is connected and at least 2 seats are active."), panel.x + 26.0f, aiDifficultyButton.y - 32.0f, 16, bodyColor);
+        DrawUiText("Shift-click to choose a color. All human players must be ready.", panel.x + 26.0f, aiDifficultyButton.y - 32.0f, 16, bodyColor);
     }
 
+    else if (!session->isHost && !session->room.watching)
+    {
+        DrawUiText("Click a free color to switch seats.", panel.x + 26, aiDifficultyButton.y - 32, 16, bodyColor);
+    }
+    const bool confirmed = session->localPlayer >= 0 && session->room.confirmed[session->localPlayer];
     DrawLobbyButton(primaryButton,
-                    matchSessionIsHost(session) ? loc("Start Match") : loc("Waiting for host..."),
+                    session->room.watching ? "Spectating" : hostCanStart ? loc("Start Match") : confirmed ? "Cancel ready" : "Ready",
                     accentColor,
                     borderColor,
                     RAYWHITE,
                     true,
-                    matchSessionIsHost(session) && hostCanStart);
+                    session->ready && !session->room.watching);
     DrawLobbyButton(secondaryButton, loc("Back to Menu"), sectionFill, borderColor, textColor, false, true);
 }
 

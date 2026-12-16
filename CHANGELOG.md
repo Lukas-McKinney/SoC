@@ -2,6 +2,13 @@
 
 This changelog summarizes user-visible changes from `v0.1.5` to the current `HEAD`.
 
+## v0.2.0
+
+- Kept build, trade and hand controls separate after resizing. Fixed water-trade amount clicks and exposed each development stack's count.
+- Added saved relay endpoints, automatic collision retries, lobby names, color changes and ready votes. Multiplayer requires protocol 5 on both clients.
+- Added link status, token-based rejoining, optional AI takeover and a manual host checkpoint.
+- Added room chat, a smile reaction, mute, public-board spectators and unanimous rematches. See the [room guide](docs/remote-play.md).
+
 ## v0.1.10
 
 - Added Linux x86-64 releases alongside Windows and macOS.

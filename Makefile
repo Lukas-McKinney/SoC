@@ -14,7 +14,7 @@ RAYLIB_INCLUDE ?= C:/raylib/w64devkit/x86_64-w64-mingw32/include
 RAYLIB_LIB ?= C:/raylib/w64devkit/x86_64-w64-mingw32/lib
 
 CFLAGS = $(COMMON_CFLAGS) -Wno-expansion-to-defined -isystem $(RAYLIB_INCLUDE) -pthread
-GAME_LDFLAGS = -L$(RAYLIB_LIB) -lraylib -lopengl32 -lgdi32 -lwinmm -lws2_32 -lwinhttp -pthread
+GAME_LDFLAGS = -L$(RAYLIB_LIB) -lraylib -lopengl32 -lgdi32 -lwinmm -lws2_32 -lwinhttp -lbcrypt -pthread
 RULE_TEST_LDFLAGS = $(GAME_LDFLAGS) -lm
 RELAY_SERVER_CFLAGS = $(COMMON_CFLAGS) -Wno-expansion-to-defined -isystem $(RAYLIB_INCLUDE) -pthread
 RELAY_SERVER_LDFLAGS = -lws2_32
@@ -24,7 +24,7 @@ TRADE_TEST_TARGET = trade_test.exe
 REMOTE_PLAY_TEST_TARGET = remote_play_test.exe
 CONSOLE_TARGET = soc_console.exe
 RELAY_SERVER_TARGET = soc_relay.exe
-CLEAN_CMD = del /Q $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET) 2>nul
+CLEAN_CMD = del /Q layout_test.exe $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET) 2>nul
 ENSURE_RAYLIB = @:
 else
 PKG_CONFIG ?= pkg-config
@@ -46,7 +46,7 @@ TRADE_TEST_TARGET = trade_test
 REMOTE_PLAY_TEST_TARGET = remote_play_test
 CONSOLE_TARGET = soc_console
 RELAY_SERVER_TARGET = soc_relay
-CLEAN_CMD = rm -f $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET)
+CLEAN_CMD = rm -f tls_test layout_test $(TARGET) $(RULE_TEST_TARGET) $(TRADE_TEST_TARGET) $(REMOTE_PLAY_TEST_TARGET) $(CONSOLE_TARGET) $(RELAY_SERVER_TARGET)
 
 ifeq ($(strip $(RAYLIB_LIBS)),)
 ENSURE_RAYLIB = @echo "$(RAYLIB_MISSING_MESSAGE)" >&2; exit 1
@@ -60,6 +60,16 @@ endif
 all: $(TARGET)
 
 rules-test: $(RULE_TEST_TARGET)
+
+.PHONY: layout-test tls-test
+tls-test:
+	$(CC) $(CFLAGS) tests/tls_validation.c src/netplay.c src/websocket.c $(OPENSSL_LIBS) -o tls_test
+	python3 tests/tls_validation.py
+
+layout-test:
+	$(ENSURE_RAYLIB)
+	$(CC) $(CFLAGS) tests/layout_validation.c $(filter-out src/soc.c,$(GAME_SRC)) $(RULE_TEST_LDFLAGS) -o layout_test
+	./layout_test
 
 trade-test: $(TRADE_TEST_TARGET)
 

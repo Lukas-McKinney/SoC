@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NETPLAY_PROTOCOL_VERSION 4u
+#define NETPLAY_PROTOCOL_VERSION 5u
 #define NETPLAY_DEFAULT_PORT 24680u
 #define NETPLAY_MAX_PAYLOAD_SIZE 65536u
 #define NETPLAY_MAX_STATUS_TEXT 96
@@ -40,6 +40,7 @@ enum NetplayConnectionState
 enum NetplayEventType
 {
     NETPLAY_EVENT_NONE,
+    NETPLAY_EVENT_ROOM,
     NETPLAY_EVENT_CLIENT_CONNECTED,
     NETPLAY_EVENT_CONNECTED,
     NETPLAY_EVENT_DISCONNECTED,
@@ -60,6 +61,10 @@ enum NetplayEventType
 
 struct NetplayLobbyStateInfo
 {
+    uint32_t inMatch;
+    uint32_t revision;
+    char names[MAX_PLAYERS][32];
+    unsigned char confirmed[MAX_PLAYERS];
     enum PlayerControlMode controlMode[MAX_PLAYERS];
     enum AiDifficulty aiDifficulty[MAX_PLAYERS];
 };
@@ -112,6 +117,10 @@ bool netplayStartRelayClient(struct NetplayState *state,
                              const char *relayAddress,
                              unsigned short port,
                              const char *roomCode);
+bool netplayQueueRoom(struct NetplayState *state, int peer, const void *data, size_t size);
+void netplayAllowGame(struct NetplayState *state, int peer, bool allowed);
+double netplaySeconds(void);
+void netplayDescribeLink(const struct NetplayState *state, char *text, size_t size);
 void netplayUpdate(struct NetplayState *state);
 bool netplayPollEvent(struct NetplayState *state, struct NetplayEvent *event);
 

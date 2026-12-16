@@ -76,7 +76,9 @@ enum NetplayPacketType
     NETPLAY_PACKET_TRADE_RESPONSE = 9,
     NETPLAY_PACKET_CAPABILITIES = 10,
     NETPLAY_PACKET_HEARTBEAT = 11,
-    NETPLAY_PACKET_RESYNC_REQUEST = 12
+    NETPLAY_PACKET_RESYNC_REQUEST = 12,
+    NETPLAY_PACKET_ROOM,
+    NETPLAY_PACKET_PONG
 };
 
 struct NetplayCapabilitiesWire
@@ -103,6 +105,10 @@ struct NetplayHelloWire
 
 struct NetplayLobbyStateWire
 {
+    uint32_t inMatch;
+    uint32_t revision;
+    char names[MAX_PLAYERS][32];
+    unsigned char confirmed[MAX_PLAYERS];
     uint32_t controlMode[MAX_PLAYERS];
     uint32_t aiDifficulty[MAX_PLAYERS];
 };
@@ -223,6 +229,8 @@ struct NetplayState
     uint64_t lastSendMs;
     uint64_t lastReceiveMs;
     uint64_t lastHeartbeatSentMs;
+    uint64_t latencyMs;
+    bool gameAllowed[NETPLAY_MAX_HOST_REMOTE_PLAYERS];
     NetSocket trackedHostPeers[NETPLAY_MAX_HOST_REMOTE_PLAYERS - 1];
     char trackedHostPeerAddress[NETPLAY_MAX_HOST_REMOTE_PLAYERS - 1][NETPLAY_MAX_PEER_ADDRESS + 1];
     unsigned char trackedHostPeerRecvBuffer[NETPLAY_MAX_HOST_REMOTE_PLAYERS - 1][NETPLAY_RECV_BUFFER_SIZE];
@@ -402,6 +410,7 @@ static bool try_track_additional_host_peer(struct NetplayState *state, NetSocket
         if (state->trackedHostPeers[i] == NET_INVALID_SOCKET)
         {
             struct NetplayEvent event;
+            state->gameAllowed[i + 1] = false;
             state->trackedHostPeers[i] = socketHandle;
             snprintf(state->trackedHostPeerAddress[i], sizeof(state->trackedHostPeerAddress[i]), "%s", addressText == NULL ? "" : addressText);
             state->trackedHostPeerRecvLength[i] = 0u;
@@ -410,7 +419,7 @@ static bool try_track_additional_host_peer(struct NetplayState *state, NetSocket
             memset(&event, 0, sizeof(event));
             event.type = NETPLAY_EVENT_ADDITIONAL_CLIENT_CONNECTED;
             event.peerId = i + 1;
-            snprintf(event.message, sizeof(event.message), "%s", state->trackedHostPeerAddress[i]);
+            snprintf(event.message, sizeof(event.message), "%.95s", state->trackedHostPeerAddress[i]);
             push_event(state, &event);
             return true;
         }
@@ -446,7 +455,18 @@ static bool decode_bool(uint32_t value)
 
 static uint64_t netplay_now_ms(void)
 {
-    return (uint64_t)time(NULL) * 1000u;
+#ifdef _WIN32
+    return GetTickCount64();
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+#endif
+}
+
+double netplaySeconds(void)
+{
+    return netplay_now_ms() / 1000.0;
 }
 
 static void encode_lobby_state(const struct NetplayLobbyStateInfo *info, struct NetplayLobbyStateWire *wireInfo)
@@ -456,6 +476,10 @@ static void encode_lobby_state(const struct NetplayLobbyStateInfo *info, struct 
         return;
     }
 
+    wireInfo->inMatch = encode_u32(info->inMatch);
+    wireInfo->revision = encode_u32(info->revision);
+    memcpy(wireInfo->names, info->names, sizeof(wireInfo->names));
+    memcpy(wireInfo->confirmed, info->confirmed, sizeof(wireInfo->confirmed));
     for (int player = 0; player < MAX_PLAYERS; player++)
     {
         wireInfo->controlMode[player] = encode_i32(info->controlMode[player]);
@@ -471,6 +495,14 @@ static void decode_lobby_state(struct NetplayLobbyStateInfo *info, const struct 
     }
 
     memset(info, 0, sizeof(*info));
+    info->inMatch = decode_u32(wireInfo->inMatch);
+    info->revision = decode_u32(wireInfo->revision);
+    memcpy(info->names, wireInfo->names, sizeof(info->names));
+    memcpy(info->confirmed, wireInfo->confirmed, sizeof(info->confirmed));
+    for (int i = 0; i < MAX_PLAYERS; i++)
+    {
+        info->names[i][31] = 0;
+    }
     for (int player = 0; player < MAX_PLAYERS; player++)
     {
         info->controlMode[player] = (enum PlayerControlMode)decode_i32(wireInfo->controlMode[player]);
@@ -979,7 +1011,7 @@ static DWORD WINAPI relay_receive_thread_main(LPVOID context)
                     closeReason[closeReasonLength < sizeof(closeReason) ? closeReasonLength : sizeof(closeReason) - 1u] = '\0';
                     snprintf(state->relayCloseReason,
                              sizeof(state->relayCloseReason),
-                             "relay websocket closed (%u): %s",
+                             "relay websocket closed (%u): %.62s",
                              (unsigned int)closeStatus,
                              closeReason);
                 }
@@ -1460,7 +1492,7 @@ static int relay_transport_receive_frame(struct NetplayState *state, unsigned ch
                         closeReasonBody[copyLength] = '\0';
                         snprintf(closeReasonText,
                                  sizeof(closeReasonText),
-                                 "relay websocket closed (%u): %s",
+                                 "relay websocket closed (%u): %.62s",
                                  closeStatus,
                                  closeReasonBody);
                         set_last_error(state, closeReasonText);
@@ -1674,7 +1706,7 @@ static bool open_relay_transport(struct NetplayState *state,
     {
         char errorText[NETPLAY_MAX_STATUS_TEXT];
         snprintf(errorText, sizeof(errorText), "websocket upgrade rejected (HTTP %lu)", (unsigned long)statusCode);
-        set_last_error(state, errorText);
+        set_last_error(state, statusCode == 409u ? "room occupied" : errorText);
         close_relay_transport(state);
         return false;
     }
@@ -1750,6 +1782,9 @@ static bool open_relay_transport(struct NetplayState *state,
             continue;
         }
 
+        struct timeval timeout = {NETPLAY_CONNECT_TIMEOUT_MS / 1000, 0};
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
         if (connect(sock, cur->ai_addr, (NetSockLen)cur->ai_addrlen) != 0)
         {
             net_close_socket(sock);
@@ -1854,7 +1889,8 @@ static bool open_relay_transport(struct NetplayState *state,
         }
         /* simple base64 encode */
         static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        int v = 0, val = 0, idx = 0;
+        int v = 0, idx = 0;
+        unsigned int val = 0;
         for (size_t i = 0; i < sizeof(keyRaw); i++)
         {
             val = (val << 8) | keyRaw[i];
@@ -1907,8 +1943,15 @@ static bool open_relay_transport(struct NetplayState *state,
             char response[2048];
             size_t received = 0;
             bool headerComplete = false;
+            const uint64_t deadline = netplay_now_ms() + NETPLAY_CONNECT_TIMEOUT_MS;
             while (received + 1 < sizeof(response))
             {
+                if (netplay_now_ms() >= deadline)
+                {
+                    set_last_error(state, "relay handshake timed out");
+                    close_relay_transport(state);
+                    return false;
+                }
                 const int r = relay_transport_read_some(state,
                                                         (unsigned char *)response + received,
                                                         sizeof(response) - received - 1u);
@@ -1963,7 +2006,7 @@ static bool open_relay_transport(struct NetplayState *state,
             /* check status line */
             if (strncmp(response, "HTTP/1.1 101", 12) != 0 && strncmp(response, "HTTP/1.0 101", 12) != 0)
             {
-                set_last_error(state, "relay upgrade rejected");
+                set_last_error(state, strncmp(response, "HTTP/1.1 409", 12) == 0 ? "room occupied" : "relay upgrade rejected");
                 close_relay_transport(state);
                 return false;
             }
@@ -2179,6 +2222,8 @@ static void reset_connection_buffers(struct NetplayState *state)
     state->lastSendMs = 0u;
     state->lastReceiveMs = 0u;
     state->lastHeartbeatSentMs = 0u;
+    state->latencyMs = 0;
+    memset(state->gameAllowed, 0, sizeof(state->gameAllowed));
 #ifndef _WIN32
     state->relayWebSocketBufferLength = 0u;
 #endif
@@ -2300,6 +2345,15 @@ static bool queue_packet_to_peer(struct NetplayState *state,
         return false;
     }
 
+    // A spectator or unclaimed socket must never receive the private simulation.
+    if (state->mode == NETPLAY_MODE_HOST && !state->gameAllowed[peerId] &&
+        type != NETPLAY_PACKET_ROOM && type != NETPLAY_PACKET_HEARTBEAT &&
+        type != NETPLAY_PACKET_PONG && type != NETPLAY_PACKET_CAPABILITIES &&
+        type != NETPLAY_PACKET_HELLO && type != NETPLAY_PACKET_LOBBY_STATE)
+    {
+        return true;
+    }
+
     if (state->sendCount >= NETPLAY_SEND_QUEUE_CAPACITY)
     {
         set_last_error(state, "queue failed: send queue full");
@@ -2414,13 +2468,14 @@ static void disconnect_additional_host_peer(struct NetplayState *state, int trac
         return;
     }
 
+    netplayAllowGame(state, trackedPeerIndex + 1, false);
     close_socket_if_open(&state->trackedHostPeers[trackedPeerIndex]);
     memset(&event, 0, sizeof(event));
     event.type = NETPLAY_EVENT_ADDITIONAL_CLIENT_DISCONNECTED;
     event.peerId = trackedPeerIndex + 1;
     snprintf(event.message,
              sizeof(event.message),
-             "%s",
+             "%.95s",
              (message != NULL && message[0] != '\0') ? message : state->trackedHostPeerAddress[trackedPeerIndex]);
     state->trackedHostPeerAddress[trackedPeerIndex][0] = '\0';
     state->trackedHostPeerRecvLength[trackedPeerIndex] = 0u;
@@ -2445,6 +2500,7 @@ static void disconnect_host_peer(struct NetplayState *state, int peerId, const c
         return;
     }
 
+    netplayAllowGame(state, peerId, false);
     peerAddress[0] = '\0';
     if (peerId == 0)
     {
@@ -2475,7 +2531,7 @@ static void disconnect_host_peer(struct NetplayState *state, int peerId, const c
         event.peerId = peerId;
         snprintf(event.message,
                  sizeof(event.message),
-                 "%s",
+                 "%.95s",
                  (message != NULL && message[0] != '\0') ? message : peerAddress);
         push_event(state, &event);
         return;
@@ -2491,7 +2547,7 @@ static void disconnect_host_peer(struct NetplayState *state, int peerId, const c
     event.type = NETPLAY_EVENT_DISCONNECTED;
     snprintf(event.message,
              sizeof(event.message),
-             "%s",
+             "%.95s",
              (message != NULL && message[0] != '\0') ? message : "remote player disconnected");
     push_event(state, &event);
 }
@@ -2699,6 +2755,7 @@ static void accept_pending_client(struct NetplayState *state)
         {
             struct NetplayEvent event;
             memset(&event, 0, sizeof(event));
+            state->gameAllowed[0] = false;
             event.type = NETPLAY_EVENT_CLIENT_CONNECTED;
             event.peerId = 0;
             push_event(state, &event);
@@ -3013,7 +3070,7 @@ static bool decode_packet(struct NetplayState *state,
 
     if (state == NULL || payload == NULL)
     {
-    return false;
+        return false;
     }
 
     memset(&event, 0, sizeof(event));
@@ -3031,6 +3088,11 @@ static bool decode_packet(struct NetplayState *state,
             event.type = NETPLAY_EVENT_HELLO;
             event.hello.assignedPlayer = (enum PlayerType)decode_i32(wireHello.assignedPlayer);
             event.hello.hostPlayer = (enum PlayerType)decode_i32(wireHello.hostPlayer);
+            if (event.hello.assignedPlayer < PLAYER_RED || event.hello.assignedPlayer > PLAYER_BLACK ||
+                event.hello.hostPlayer < PLAYER_RED || event.hello.hostPlayer > PLAYER_BLACK)
+            {
+                return false;
+            }
             for (int player = 0; player < MAX_PLAYERS; player++)
             {
                 event.hello.seatAuthority[player] = decode_i32(wireHello.seatAuthority[player]);
@@ -3155,7 +3217,34 @@ static bool decode_packet(struct NetplayState *state,
         }
         break;
 
+    case NETPLAY_PACKET_ROOM:
+        if (!payloadSize || payloadSize > 1024)
+        {
+            return false;
+        }
+        event.type = NETPLAY_EVENT_ROOM;
+        memcpy(event.payload, payload, payloadSize);
+        event.payloadSize = payloadSize;
+        break;
+
+    case NETPLAY_PACKET_PONG:
+        if (payloadSize != sizeof(uint64_t))
+        {
+            return false;
+        }
+        uint64_t sent;
+        memcpy(&sent, payload, sizeof(sent));
+        if (sent == state->lastHeartbeatSentMs)
+        {
+            state->latencyMs = netplay_now_ms() - sent;
+        }
+        return true;
+
     case NETPLAY_PACKET_HEARTBEAT:
+        if (payloadSize == sizeof(uint64_t))
+        {
+            return queue_packet_to_peer(state, peerId, NETPLAY_PACKET_PONG, payload, payloadSize);
+        }
         if (payloadSize != 0u)
         {
             return false;
@@ -3259,7 +3348,7 @@ static bool parse_incoming_packets_for_peer(struct NetplayState *state,
         {
             if (failureReason != NULL && failureReasonSize > 0u)
             {
-                snprintf(failureReason, failureReasonSize, "%s", "protocol mismatch");
+                snprintf(failureReason, failureReasonSize, "Protocol %u vs %u. Install the same SoC release.", decode_u32(header.version), NETPLAY_PROTOCOL_VERSION);
             }
             return false;
         }
@@ -3410,8 +3499,8 @@ static void process_connection_health(struct NetplayState *state)
         state->sendCount < NETPLAY_SEND_QUEUE_CAPACITY)
     {
         const bool queued = state->mode == NETPLAY_MODE_HOST
-                                ? queue_packet_to_all_host_peers(state, NETPLAY_PACKET_HEARTBEAT, NULL, 0u)
-                                : queue_packet(state, NETPLAY_PACKET_HEARTBEAT, NULL, 0u);
+                                ? queue_packet_to_all_host_peers(state, NETPLAY_PACKET_HEARTBEAT, &nowMs, sizeof(nowMs))
+                                : queue_packet(state, NETPLAY_PACKET_HEARTBEAT, &nowMs, sizeof(nowMs));
         if (queued)
         {
             state->lastHeartbeatSentMs = nowMs;
@@ -3577,6 +3666,13 @@ static bool start_outbound_connection(struct NetplayState *state,
 
     if (relayTransport)
     {
+        if (!roomCode || !*roomCode || strlen(roomCode) > NETPLAY_MAX_RELAY_ROOM_CODE ||
+            strspn(roomCode, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != strlen(roomCode))
+        {
+            set_last_error(state, "invalid room code");
+            state->connectionState = NETPLAY_CONNECTION_ERROR;
+            return false;
+        }
         if (!parse_relay_endpoint(hostAddress,
                                   port,
                                   resolvedHost,
@@ -4106,4 +4202,54 @@ int netplayGetTrackedHostPeerCount(const struct NetplayState *state)
     }
 
     return count_tracked_host_peers(state);
+}
+
+bool netplayQueueRoom(struct NetplayState *state, int peer, const void *data, size_t size)
+{
+    if (!state || !data || !size || size > 1024)
+    {
+        return false;
+    }
+    return peer < 0 ? queue_packet_to_all_host_peers(state, NETPLAY_PACKET_ROOM, data, size)
+                    : queue_packet_to_peer(state, peer, NETPLAY_PACKET_ROOM, data, size);
+}
+
+void netplayAllowGame(struct NetplayState *state, int peer, bool allowed)
+{
+    if (state && peer >= 0 && peer < NETPLAY_MAX_HOST_REMOTE_PLAYERS)
+    {
+        state->gameAllowed[peer] = allowed;
+        if (!allowed)
+        {
+            // A new connection can reuse this socket slot before the next flush.
+            for (int i = 0; i < state->sendCount; i++)
+            {
+                struct NetplayQueuedPacket *packet = &state->sendQueue[(state->sendHead + i) % NETPLAY_SEND_QUEUE_CAPACITY];
+                if (packet->peerId == peer)
+                {
+                    packet->peerId = -1;
+                }
+            }
+        }
+    }
+}
+
+void netplayDescribeLink(const struct NetplayState *state, char *text, size_t size)
+{
+    uint64_t last = state ? state->lastReceiveMs : 0;
+    for (int i = 0; state && i < NETPLAY_MAX_HOST_REMOTE_PLAYERS - 1; i++)
+    {
+        if (state->trackedHostPeerLastReceiveMs[i] > last)
+        {
+            last = state->trackedHostPeerLastReceiveMs[i];
+        }
+    }
+    if (!last)
+    {
+        snprintf(text, size, "Waiting for contact");
+        return;
+    }
+    snprintf(text, size, "%llu ms / last contact %llus ago",
+             (unsigned long long)state->latencyMs,
+             (unsigned long long)((netplay_now_ms() - last) / 1000));
 }

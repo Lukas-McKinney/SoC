@@ -69,6 +69,8 @@ Rectangle GetTurnPanelBounds(void);
 Rectangle GetTradeButtonBounds(void);
 Rectangle GetPlayerTradeButtonBounds(void);
 Rectangle GetTradeModalBounds(void);
+Rectangle GetTradeAmountButtonBounds(Rectangle panel, bool increase);
+Rectangle GetTradeConfirmBounds(Rectangle panel);
 Rectangle GetPlayerTradeModalBounds(void);
 Rectangle GetIncomingTradeOfferModalBounds(void);
 Rectangle GetIncomingTradeOfferAcceptButtonBounds(void);

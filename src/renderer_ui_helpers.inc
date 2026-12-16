@@ -136,6 +136,12 @@ static const char *PlayerName(enum PlayerType player)
 static const char *ScoreboardPlayerName(const struct Map *map, enum PlayerType player)
 {
     const enum PlayerType localHuman = LocalHumanPlayer(map);
+    const struct MatchSession *session = matchSessionGetActive();
+    if (matchSessionIsNetplay(session) && player >= PLAYER_RED && player <= PLAYER_BLACK &&
+        session->room.names[player][0] && strcmp(session->room.names[player], "Player") != 0)
+    {
+        return session->room.names[player];
+    }
     const char *profileName = uiGetProfileName();
 
     if (player == localHuman &&
@@ -181,8 +187,10 @@ static int BuildDevelopmentHandLayout(const struct Map *map, struct DevelopmentH
         return 0;
     }
 
-    const float safeLeft = 56.0f;
-    const float safeRight = (float)GetScreenWidth() - 56.0f;
+    const Rectangle hand = HandArea();
+    const Rectangle build = GetBuildPanelBounds();
+    const float safeLeft = hand.x;
+    const float safeRight = build.y + build.height > hand.y ? fminf(build.x - UiScaled(12), hand.x + hand.width) : hand.x + hand.width;
     const float availableWidth = safeRight - safeLeft;
     if (availableWidth <= 120.0f)
     {
@@ -211,8 +219,7 @@ static int BuildDevelopmentHandLayout(const struct Map *map, struct DevelopmentH
     }
 
     const float totalWidth = cardWidth + step * (float)(cardCount - 1);
-    const float centerX = (float)GetScreenWidth() * 0.5f;
-    const float startX = centerX - totalWidth * 0.5f + cardWidth * 0.5f;
+    const float centerX = fminf(safeRight - totalWidth * 0.5f, fmaxf(GetScreenWidth() * 0.5f, safeLeft + totalWidth * 0.5f));
     const float baseBottom = (float)GetScreenHeight() + 82.0f;
 
     for (int i = 0; i < cardCount; i++)
@@ -224,7 +231,7 @@ static int BuildDevelopmentHandLayout(const struct Map *map, struct DevelopmentH
 
         cards[i].rotation = 0.0f;
         cards[i].bounds = (Rectangle){
-            startX + offset * step - cardWidth * 0.5f,
+            centerX + offset * step - cardWidth * 0.5f,
             baseBottom - cardHeight - arcLift,
             cardWidth,
             cardHeight};
@@ -393,8 +400,8 @@ static void DrawDevelopmentCardVisual(Font font, Rectangle card, float rotation,
         card.height - 78.0f
     };
     const Rectangle badge = {
-        card.x + card.width - 48.0f,
-        card.y + 14.0f,
+        card.x + 14.0f,
+        card.y + 49.0f,
         28.0f,
         22.0f
     };

@@ -19,6 +19,8 @@ struct PersistedSettings
     unsigned long long totalWins;
     unsigned long long totalLosses;
     char profileName[32];
+    char relayHost[128];
+    unsigned short relayPort;
     char multiplayerHostAddress[128];
     unsigned short multiplayerPort;
 };
@@ -26,6 +28,7 @@ struct PersistedSettings
 void settingsStoreLoadDefaults(struct PersistedSettings *settings);
 bool settingsStoreLoad(struct PersistedSettings *settings);
 bool settingsStoreSave(const struct PersistedSettings *settings);
+void settingsStoreRememberRelay(const char *host, unsigned short port);
 bool settingsStoreSaveCurrent(void);
 const char *settingsStorePath(void);
 

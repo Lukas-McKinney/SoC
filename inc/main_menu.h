@@ -50,6 +50,7 @@ void MainMenuSetMultiplayerOpen(bool open);
 void MainMenuSetMultiplayerError(const char *message);
 
 /* Relay room accessors: non-empty room code implies relay usage. */
+bool MainMenuIsWatching(void);
 bool MainMenuIsUsingRelay(void);
 const char *MainMenuGetMultiplayerRoomCode(void);
 void MainMenuSetMultiplayerRoomCode(const char *code);

@@ -460,16 +460,24 @@ static void DrawMapUiLayer(const struct Map *map)
 {
     DrawOpponentVictoryBar(map);
     DrawAwardCards(map);
-    DrawPlayerPanel(map);
-    DrawDevelopmentHand(map);
+    const struct MatchSession *session = matchSessionGetActive();
+    const bool watching = session && session->room.watching;
+    if (!watching)
+    {
+        DrawPlayerPanel(map);
+        DrawDevelopmentHand(map);
+    }
     DrawTurnPanel(map);
     DrawGameLog();
     DrawSettingsButton();
     if (!gameHasWinner(map))
     {
-        DrawTradeButton(map);
-        DrawPlayerTradeButton(map);
-        DrawBuildPanel(map);
+        if (!watching)
+        {
+            DrawTradeButton(map);
+            DrawPlayerTradeButton(map);
+            DrawBuildPanel(map);
+        }
         if (uiGetDevelopmentPurchaseConfirmOpenAmount() > 0.01f)
         {
             DrawDevelopmentPurchaseOverlay(map);

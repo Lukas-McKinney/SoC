@@ -146,6 +146,178 @@ static bool test_relay_invites(void)
     return relayInviteParse("soc://127.0.0.1:443/ABC123", &invite) && invite.port == 443;
 }
 
+static bool test_room_recovery(void)
+{
+    struct MatchSession host, client, observer;
+    matchSessionInit(&host);
+    matchSessionInit(&client);
+    matchSessionInit(&observer);
+    ASSERT_TRUE(setupMap(&host.map));
+    matchSessionConfigurePrivateHost(&host, PLAYER_BLUE);
+    configure_two_player_relay_host(&host);
+    const unsigned short port = choose_test_port(17);
+    ASSERT_TRUE(matchSessionOpenPrivateHost(&host, port));
+    matchSessionConfigurePrivateClient(&client, PLAYER_NONE);
+    ASSERT_TRUE(matchSessionOpenPrivateClient(&client, "127.0.0.1", port));
+    ASSERT_TRUE(wait_for_sessions_to_sync(&host, &client, kPumpTimeoutMs, lobby_ready_for_match_start));
+    ASSERT_TRUE(matchSessionToggleReady(&client));
+    ASSERT_TRUE(matchSessionToggleReady(&host));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 100));
+    ASSERT_TRUE(matchSessionCanStartNetplayMatch(&host));
+    ASSERT_TRUE(matchSessionChooseColor(&client, PLAYER_GREEN));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 100));
+    ASSERT_EQ_INT(PLAYER_GREEN, client.localPlayer);
+    ASSERT_FALSE(matchSessionCanStartNetplayMatch(&host));
+    ASSERT_TRUE(matchSessionChooseColor(&client, PLAYER_RED));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 100));
+    ASSERT_TRUE(matchSessionChat(&client, "hello"));
+    ASSERT_TRUE(matchSessionToggleReady(&client));
+    ASSERT_TRUE(matchSessionToggleReady(&host));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 100));
+    ASSERT_TRUE(strstr(host.room.chat, "hello"));
+    ASSERT_TRUE(matchSessionStartNetplayMatch(&host));
+    ASSERT_TRUE(wait_for_sessions_to_sync(&host, &client, kPumpTimeoutMs, match_started_and_synced));
+    host.map.phase = GAME_PHASE_PLAY;
+    host.map.players[PLAYER_RED].resources[0] = 15;
+    host.map.players[PLAYER_RED].developmentCards[0] = 7;
+    host.map.discardRemaining[PLAYER_RED] = 7;
+    matchSessionRefreshStateHash(&host);
+    matchSessionConfigurePrivateClient(&observer, PLAYER_NONE);
+    observer.room.watching = true;
+    ASSERT_TRUE(matchSessionOpenPrivateClient(&observer, "127.0.0.1", port));
+    for (int i = 0; i < 100 && !observer.matchStarted; i++)
+    {
+        pump_sessions_once(&host, &client);
+        matchSessionUpdate(&observer);
+        sleep_ms(5);
+    }
+    ASSERT_TRUE(observer.matchStarted);
+    ASSERT_EQ_INT(host.map.tiles[0].type, observer.map.tiles[0].type);
+    ASSERT_EQ_INT(0, observer.map.players[PLAYER_RED].resources[0]);
+    ASSERT_EQ_INT(0, observer.map.players[PLAYER_RED].developmentCards[0]);
+    ASSERT_EQ_INT(0, observer.map.developmentDeckCount);
+    ASSERT_EQ_INT(0, observer.map.discardRemaining[PLAYER_RED]);
+    ASSERT_FALSE(matchSessionLocalCanActOnCurrentDecision(&observer));
+    // Inspect the decoded transport events before the spectator session can filter them.
+    unsigned char publicBytes[1024];
+    size_t publicSize = 0;
+    for (int pass = 0; pass < 2; pass++)
+    {
+        host.map.players[PLAYER_BLUE].resources[2]++;
+        host.map.players[PLAYER_BLUE].developmentCards[1]++;
+        host.map.developmentDeck[0] = pass;
+        host.map.discardRemaining[PLAYER_RED]++;
+        host.map.awaitingThiefVictimSelection = pass != 0;
+        matchSessionRefreshStateHash(&host);
+        ASSERT_TRUE(matchSessionBroadcastState(&host));
+        bool received = false;
+        for (int i = 0; i < 30; i++)
+        {
+            pump_sessions_once(&host, &client);
+            netplayUpdate(observer.netplay);
+            struct NetplayEvent event;
+            while (netplayPollEvent(observer.netplay, &event))
+            {
+                ASSERT_EQ_INT(NETPLAY_EVENT_ROOM, event.type);
+                ASSERT_TRUE(event.payloadSize <= sizeof(publicBytes));
+                if (!pass)
+                {
+                    publicSize = event.payloadSize;
+                    memcpy(publicBytes, event.payload, publicSize);
+                }
+                else
+                {
+                    ASSERT_EQ_INT(publicSize, event.payloadSize);
+                    ASSERT_TRUE(memcmp(publicBytes, event.payload, publicSize) == 0);
+                }
+                received = true;
+            }
+            sleep_ms(5);
+        }
+        ASSERT_TRUE(received);
+    }
+    matchSessionShutdown(&observer);
+    for (int phase = 0; phase < 3; phase++)
+    {
+        host.map.discardRemaining[PLAYER_RED] = phase == 0 ? 7 : 0;
+        host.pendingTradeOfferActive = phase == 1;
+        host.map.awaitingThiefVictimSelection = phase == 2;
+        matchSessionRefreshStateHash(&host);
+        netplayDestroy(client.netplay);
+        client.netplay = NULL;
+        for (int i = 0; i < 100 && host.remotePeerForPlayer[PLAYER_RED] >= 0; i++)
+        {
+            matchSessionUpdate(&host);
+            sleep_ms(5);
+        }
+        ASSERT_EQ_INT(-1, host.remotePeerForPlayer[PLAYER_RED]);
+        ASSERT_EQ_INT(MATCH_SEAT_REMOTE, host.seatAuthority[PLAYER_RED]);
+        ASSERT_FALSE(matchSessionTakeover(&host));
+        if (phase == 0)
+        {
+            matchSessionConfigurePrivateClient(&observer, PLAYER_RED);
+            ASSERT_TRUE(matchSessionOpenPrivateClient(&observer, "127.0.0.1", port));
+            for (int i = 0; i < 100 && observer.connectionStatus != MATCH_CONNECTION_ERROR; i++)
+            {
+                pump_sessions_once(&host, &observer);
+                sleep_ms(5);
+            }
+            ASSERT_EQ_INT(MATCH_CONNECTION_ERROR, observer.connectionStatus);
+            ASSERT_FALSE(observer.initialSnapshotReceived);
+            ASSERT_EQ_INT(-1, host.remotePeerForPlayer[PLAYER_RED]);
+            matchSessionShutdown(&observer);
+            matchSessionUpdate(&host);
+        }
+        ASSERT_FALSE(host.pendingTradeOfferActive);
+        if (phase == 2)
+        {
+            host.room.takeoverAt[PLAYER_RED] = netplaySeconds() - 0.1;
+            ASSERT_TRUE(matchSessionTakeover(&host));
+            ASSERT_EQ_INT(MATCH_SEAT_AI, host.seatAuthority[PLAYER_RED]);
+        }
+        ASSERT_TRUE(matchSessionOpenPrivateClient(&client, "127.0.0.1", port));
+        ASSERT_TRUE(wait_for_sessions_to_sync(&host, &client, kPumpTimeoutMs, snapshot_sync_complete));
+        ASSERT_EQ_INT(PLAYER_RED, client.localPlayer);
+        ASSERT_EQ_INT(MATCH_SEAT_REMOTE, host.seatAuthority[PLAYER_RED]);
+        ASSERT_EQ_INT(15, client.map.players[PLAYER_RED].resources[0]);
+    }
+    char checkpoint[80];
+    snprintf(checkpoint, sizeof(checkpoint), "test-host-%u-%llu.save", port, (unsigned long long)now_ms());
+    ASSERT_TRUE(matchSessionWriteCheckpoint(&host, checkpoint));
+    matchSessionShutdown(&host);
+    for (int i = 0; i < 50 && client.ready; i++)
+    {
+        matchSessionUpdate(&client);
+        sleep_ms(5);
+    }
+    ASSERT_FALSE(client.ready);
+    ASSERT_TRUE(client.reconnectAttemptAtSeconds > netplaySeconds());
+    matchSessionConfigurePrivateHost(&host, PLAYER_BLUE);
+    configure_two_player_relay_host(&host);
+    ASSERT_TRUE(matchSessionOpenPrivateHost(&host, port));
+    ASSERT_TRUE(matchSessionRestoreCheckpoint(&host, checkpoint));
+    ASSERT_EQ_INT(0, remove(checkpoint));
+    client.reconnectAttemptAtSeconds = netplaySeconds();
+    ASSERT_TRUE(wait_for_sessions_to_sync(&host, &client, kPumpTimeoutMs, snapshot_sync_complete));
+    ASSERT_EQ_INT(PLAYER_RED, client.localPlayer);
+    ASSERT_TRUE(client.map.awaitingThiefVictimSelection);
+    host.map.phase = GAME_PHASE_GAME_OVER;
+    host.map.winner = PLAYER_BLUE;
+    matchSessionRefreshStateHash(&host);
+    ASSERT_TRUE(matchSessionBroadcastState(&host));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 100));
+    ASSERT_TRUE(matchSessionToggleReady(&host));
+    ASSERT_TRUE(gameHasWinner(&host.map));
+    ASSERT_TRUE(matchSessionToggleReady(&client));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+    ASSERT_EQ_INT(GAME_PHASE_SETUP, host.map.phase);
+    ASSERT_EQ_INT(0, client.map.players[PLAYER_RED].resources[0]);
+    ASSERT_EQ_INT(PLAYER_RED, client.localPlayer);
+    matchSessionShutdown(&client);
+    matchSessionShutdown(&host);
+    return true;
+}
+
 int main(void)
 {
     const struct
@@ -153,6 +325,7 @@ int main(void)
         const char *name;
         bool (*fn)(void);
     } tests[] = {
+        {"room readiness, spectators, recovery and rematch", test_room_recovery},
         {"relay invitations round-trip and reject invalid input", test_relay_invites},
         {"relay remote play starts a match and syncs remote setup actions",
          test_relay_remote_play_starts_and_syncs_remote_setup_actions},
@@ -386,6 +559,8 @@ static bool test_relay_remote_end_turn_then_host_roll_stays_connected(void)
     struct RelayProcess relayProcess;
     struct MatchSession host;
     struct MatchSession client;
+    struct MatchSession observer;
+    matchSessionInit(&observer);
     struct Map playState;
     struct GameActionResult actionResult;
     bool relayStarted = false;
@@ -436,6 +611,17 @@ static bool test_relay_remote_end_turn_then_host_roll_stays_connected(void)
         goto cleanup;
     }
 
+    matchSessionConfigurePrivateHostRelay(&observer, PLAYER_RED, "127.0.0.1", relayProcess.port, "end-turn-roll-test");
+    REQUIRE_TRUE(matchSessionOpenPrivateHostRelay(&observer, relayProcess.port, "end-turn-roll-test"));
+    REQUIRE_EQ_INT(6, strlen(observer.relayRoomCode));
+    matchSessionShutdown(&observer);
+    host.room.gallery = netplayCreate();
+    REQUIRE_TRUE(host.room.gallery != NULL);
+    matchSessionUpdate(&host);
+    matchSessionConfigurePrivateClientRelay(&observer, PLAYER_NONE, "127.0.0.1", relayProcess.port, "end-turn-roll-test");
+    observer.room.watching = true;
+    REQUIRE_TRUE(matchSessionOpenPrivateClientRelay(&observer, relayProcess.port, "end-turn-roll-test"));
+
     matchSessionConfigurePrivateClientRelay(&client, PLAYER_RED, "127.0.0.1", relayProcess.port, "end-turn-roll-test");
     if (!matchSessionOpenPrivateClientRelay(&client, relayProcess.port, "end-turn-roll-test"))
     {
@@ -447,6 +633,9 @@ static bool test_relay_remote_end_turn_then_host_roll_stays_connected(void)
         goto cleanup;
     }
 
+    REQUIRE_TRUE(matchSessionToggleReady(&client));
+    REQUIRE_TRUE(matchSessionToggleReady(&host));
+    REQUIRE_TRUE(keep_sessions_connected_while_idle(&host, &client, 300u));
     REQUIRE_TRUE(matchSessionStartNetplayMatch(&host));
     if (!wait_for_sessions_to_sync(&host, &client, kPumpTimeoutMs, match_started_and_synced))
     {
@@ -500,11 +689,33 @@ static bool test_relay_remote_end_turn_then_host_roll_stays_connected(void)
 
     REQUIRE_EQ_INT(8, host.map.lastDiceRoll);
     REQUIRE_EQ_INT(8, client.map.lastDiceRoll);
+    for (int i = 0; i < 100 && observer.map.lastDiceRoll != 8; i++)
+    {
+        pump_sessions_once(&host, &client);
+        matchSessionUpdate(&observer);
+        sleep_ms(10);
+    }
+    REQUIRE_EQ_INT(8, observer.map.lastDiceRoll);
+    REQUIRE_EQ_INT(0, observer.map.developmentDeckCount);
+    matchSessionShutdown(&observer);
+    netplayDestroy(host.room.gallery);
+    host.room.gallery = NULL;
+    host.room.galleryConnected = false;
     REQUIRE_TRUE(keep_sessions_connected_while_idle(&host, &client, 12000u));
 
+    // Drop the transport while retaining the guest's private token.
+    netplayDestroy(client.netplay);
+    client.netplay = netplayCreate();
+    client.connectionStatus = MATCH_CONNECTION_DISCONNECTED;
+    client.reconnectAttemptAtSeconds = netplaySeconds() + 1.5;
+    client.ready = false;
+    client.initialSnapshotReceived = false;
+    REQUIRE_TRUE(wait_for_sessions_to_sync(&host, &client, kPumpTimeoutMs, snapshot_sync_complete));
+    REQUIRE_EQ_INT(PLAYER_RED, client.localPlayer);
     success = true;
 
 cleanup:
+    matchSessionShutdown(&observer);
     matchSessionShutdown(&client);
     matchSessionShutdown(&host);
     if (relayStarted)
@@ -603,6 +814,10 @@ static bool run_relay_remote_play_sync_test(const char *relaySendChunk)
     {
         goto cleanup;
     }
+    REQUIRE_TRUE(!matchSessionCanStartNetplayMatch(&host));
+    REQUIRE_TRUE(matchSessionToggleReady(&client));
+    REQUIRE_TRUE(matchSessionToggleReady(&host));
+    REQUIRE_TRUE(keep_sessions_connected_while_idle(&host, &client, 300u));
     REQUIRE_TRUE(matchSessionCanStartNetplayMatch(&host));
     REQUIRE_EQ_INT(MATCH_SEAT_REMOTE, matchSessionGetSeatAuthority(&host, PLAYER_RED));
     REQUIRE_EQ_INT(MATCH_SEAT_LOCAL, matchSessionGetSeatAuthority(&host, PLAYER_BLUE));

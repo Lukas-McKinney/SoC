@@ -12,6 +12,17 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOGDI
+#define NOUSER
+#include <windows.h>
+#include <bcrypt.h>
+#else
+#include <openssl/rand.h>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #include <raylib.h>
 
 static struct MatchSession *gActiveSession = NULL;
@@ -87,6 +98,7 @@ static void configure_relay_settings(struct MatchSession *session,
 
     session->relayTransport = relayServerAddress != NULL && relayServerAddress[0] != '\0';
     session->relayServerPort = relayServerPort;
+    snprintf(session->reconnectHost, sizeof(session->reconnectHost), "%s", relayServerAddress ? relayServerAddress : "");
     snprintf(session->relayServerAddress,
              sizeof(session->relayServerAddress),
              "%s",
@@ -133,7 +145,7 @@ static bool queue_local_capabilities(struct MatchSession *session)
 
 static void request_snapshot_resync(struct MatchSession *session, const char *reason)
 {
-    const double nowSeconds = GetTime();
+    const double nowSeconds = netplaySeconds();
 
     if (session == NULL ||
         session->isHost ||
@@ -188,7 +200,8 @@ static void schedule_client_reconnect(struct MatchSession *session, double delay
         return;
     }
 
-    session->reconnectAttemptAtSeconds = GetTime() + (delaySeconds < 0.0 ? 0.0 : delaySeconds);
+    const int exponent = session->reconnectAttempts < 3 ? session->reconnectAttempts : 3;
+    session->reconnectAttemptAtSeconds = netplaySeconds() + delaySeconds * (1 << exponent);
 }
 
 static void attempt_client_reconnect(struct MatchSession *session)
@@ -210,7 +223,7 @@ static void attempt_client_reconnect(struct MatchSession *session)
         return;
     }
 
-    if (session->reconnectAttemptAtSeconds < 0.0 || GetTime() < session->reconnectAttemptAtSeconds)
+    if (session->reconnectAttemptAtSeconds < 0.0 || netplaySeconds() < session->reconnectAttemptAtSeconds)
     {
         return;
     }
@@ -277,6 +290,10 @@ static void build_lobby_state_info(const struct MatchSession *session, struct Ne
     }
 
     memset(info, 0, sizeof(*info));
+    info->inMatch = session->matchStarted;
+    info->revision = session->room.revision;
+    memcpy(info->names, session->room.names, sizeof(info->names));
+    memcpy(info->confirmed, session->room.confirmed, sizeof(info->confirmed));
     for (int player = PLAYER_RED; player <= PLAYER_BLACK; player++)
     {
         info->controlMode[player] = session->map.players[player].controlMode;
@@ -364,12 +381,14 @@ static void clear_remote_peer_assignment_for_peer(struct MatchSession *session, 
         if (session->remotePeerForPlayer[player] == peerId)
         {
             session->remotePeerForPlayer[player] = -1;
-            if (session->isHost &&
-                session->networkMode == MATCH_NETWORK_PRIVATE_HOST &&
-                session->seatAuthority[player] == MATCH_SEAT_REMOTE)
+            if (session->matchStarted)
             {
-                session->seatAuthority[player] = MATCH_SEAT_AI;
-                session->map.players[player].controlMode = PLAYER_CONTROL_AI;
+                session->room.takeoverAt[player] = netplaySeconds() + 30.0;
+            }
+            else
+            {
+                memset(session->room.owners[player], 0, 16);
+                session->room.names[player][0] = 0;
             }
         }
     }
@@ -474,6 +493,12 @@ static bool send_lobby_state_to_peer(struct MatchSession *session, int peerId)
 
 static bool broadcast_lobby_state(struct MatchSession *session)
 {
+    if (session->room.galleryConnected)
+    {
+        struct NetplayLobbyStateInfo info;
+        build_lobby_state_info(session, &info);
+        netplayQueueLobbyState(session->room.gallery, &info);
+    }
     return send_lobby_state_to_peer(session, -1);
 }
 
@@ -492,6 +517,9 @@ static void sync_state_to_connected_peer(struct MatchSession *session, int peerI
         broadcast_host_snapshot(session);
     }
 }
+
+#include "match_room.inc"
+#include "host_checkpoint.inc"
 
 static bool send_match_init(struct MatchSession *session)
 {
@@ -518,6 +546,7 @@ static bool send_match_init(struct MatchSession *session)
     }
 
     session->matchStarted = true;
+    room_changed(session);
     session->ready = true;
     session->pendingUiResetForMatchInit = false;
     session->awaitingAuthoritativeUpdate = false;
@@ -917,6 +946,9 @@ static bool active_decision_is_remote(const struct MatchSession *session)
 
 static void reset_client_transient_ui(void)
 {
+    gDiscardRevealPlayer = PLAYER_NONE;
+    gDiscardSelectionPlayer = PLAYER_NONE;
+    gThiefVictimRevealPlayer = PLAYER_NONE;
     gBuildMode = BUILD_MODE_NONE;
     uiSetBuildPanelOpen(false);
     uiSetTradeMenuOpen(false);
@@ -935,6 +967,7 @@ void matchSessionInit(struct MatchSession *session)
     memset(session, 0, sizeof(*session));
     session->isHost = true;
     session->localPlayer = PLAYER_NONE;
+    memset(&session->room, 0, sizeof(session->room));
     session->networkMode = MATCH_NETWORK_NONE;
     session->connectionStatus = MATCH_CONNECTION_LOCAL;
     session->ready = true;
@@ -974,6 +1007,11 @@ void matchSessionShutdown(struct MatchSession *session)
         session->netplay = NULL;
     }
 
+    if (session->room.gallery)
+    {
+        netplayDestroy(session->room.gallery);
+    }
+    memset(&session->room, 0, sizeof(session->room));
     session->networkMode = MATCH_NETWORK_NONE;
     session->connectionStatus = MATCH_CONNECTION_LOCAL;
     session->ready = true;
@@ -1063,6 +1101,10 @@ void matchSessionConfigurePrivateHost(struct MatchSession *session, enum PlayerT
     session->relayServerPort = 0u;
     session->relayRoomCode[0] = '\0';
     reset_reconnect_state(session);
+    if (localPlayer >= PLAYER_RED && localPlayer <= PLAYER_BLACK)
+    {
+        snprintf(session->room.names[localPlayer], 32, "%s", uiGetProfileName());
+    }
     session->networkMode = MATCH_NETWORK_PRIVATE_HOST;
     session->connectionStatus = MATCH_CONNECTION_WAITING_FOR_PLAYER;
     session->ready = false;
@@ -1111,7 +1153,27 @@ bool matchSessionOpenPrivateHostRelay(struct MatchSession *session,
         session->netplay = netplayCreate();
     }
 
-    if (session->netplay == NULL || !netplayStartRelayHost(session->netplay, session->relayServerAddress, relayServerPort, roomCode))
+    bool opened = false;
+    for (int attempt = 0; session->netplay && attempt < 5; attempt++)
+    {
+        if (netplayStartRelayHost(session->netplay, session->relayServerAddress, relayServerPort, roomCode))
+        {
+            opened = true;
+            break;
+        }
+        if (strcmp(netplayGetLastError(session->netplay), "room occupied") != 0)
+        {
+            break;
+        }
+        static const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        for (int i = 0; i < 6; i++)
+        {
+            session->relayRoomCode[i] = alphabet[GetRandomValue(0, sizeof(alphabet) - 2)];
+        }
+        session->relayRoomCode[6] = 0;
+        roomCode = session->relayRoomCode;
+    }
+    if (!opened)
     {
         session->connectionStatus = MATCH_CONNECTION_ERROR;
         set_connection_error(session, session->netplay != NULL ? netplayGetLastError(session->netplay) : "socket init failed");
@@ -1154,6 +1216,13 @@ bool matchSessionOpenPrivateClientRelay(struct MatchSession *session,
         session->netplay = netplayCreate();
     }
 
+    if (session->room.watching)
+    {
+        char code[32];
+        spectator_code(code, roomCode);
+        snprintf(session->relayRoomCode, sizeof(session->relayRoomCode), "%s", code);
+        roomCode = session->relayRoomCode;
+    }
     if (session->netplay == NULL || !netplayStartRelayClient(session->netplay, session->relayServerAddress, relayServerPort, roomCode))
     {
         session->connectionStatus = MATCH_CONNECTION_ERROR;
@@ -1166,7 +1235,6 @@ bool matchSessionOpenPrivateClientRelay(struct MatchSession *session,
              "%s",
              netplayGetPeerAddress(session->netplay));
     session->relayServerPort = netplayGetPort(session->netplay);
-    snprintf(session->reconnectHost, sizeof(session->reconnectHost), "%s", session->relayServerAddress);
     session->reconnectPort = session->relayServerPort;
     session->reconnectEnabled = true;
     reset_reconnect_state(session);
@@ -1348,7 +1416,7 @@ bool matchSessionCanStartNetplayMatch(const struct MatchSession *session)
            session->netplay != NULL &&
            netplayIsConnected(session->netplay) &&
            gameGetActivePlayerCount(&session->map) >= 2 &&
-           connected_remote_human_seat_count(session) > 0;
+           connected_remote_human_seat_count(session) > 0 && room_confirmed(session);
 }
 
 bool matchSessionStartNetplayMatch(struct MatchSession *session)
@@ -1413,7 +1481,7 @@ bool matchSessionHostToggleNetplayLobbySeat(struct MatchSession *session, enum P
             }
         }
         session->map.players[player].aiDifficulty = appliedDifficulty;
-        broadcast_lobby_state(session);
+        room_changed(session);
         return true;
     }
 
@@ -1428,7 +1496,7 @@ bool matchSessionHostToggleNetplayLobbySeat(struct MatchSession *session, enum P
         session->seatAuthority[player] = MATCH_SEAT_AI;
         session->remotePeerForPlayer[player] = -1;
         session->map.players[player].controlMode = PLAYER_CONTROL_DISABLED;
-        broadcast_lobby_state(session);
+        room_changed(session);
         return true;
     }
 
@@ -1438,7 +1506,7 @@ bool matchSessionHostToggleNetplayLobbySeat(struct MatchSession *session, enum P
         session->remotePeerForPlayer[player] = -1;
         session->map.players[player].controlMode = PLAYER_CONTROL_HUMAN;
         session->map.players[player].aiDifficulty = AI_DIFFICULTY_EASY;
-        broadcast_lobby_state(session);
+        room_changed(session);
         return true;
     }
 
@@ -1482,7 +1550,7 @@ bool matchSessionHostCycleNetplayLobbyAiDifficulty(struct MatchSession *session)
         }
     }
 
-    broadcast_lobby_state(session);
+    room_changed(session);
     return true;
 }
 
@@ -1529,7 +1597,7 @@ const char *matchSessionGetConnectionError(const struct MatchSession *session)
 
 bool matchSessionLocalControlsPlayer(const struct MatchSession *session, enum PlayerType player)
 {
-    if (session == NULL ||
+    if (session == NULL || session->room.watching ||
         player < PLAYER_RED ||
         player > PLAYER_BLACK ||
         !session->ready ||
@@ -1563,6 +1631,7 @@ bool matchSessionApplyAuthoritativeSnapshot(struct MatchSession *session,
         return false;
     }
 
+    clear_pending_trade_offer(session);
     session->ready = true;
     session->matchStarted = true;
     session->pendingUiResetForMatchInit = !wasStarted;
@@ -1585,6 +1654,29 @@ bool matchSessionApplyLobbyState(struct MatchSession *session,
         return false;
     }
 
+    for (int i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (info->controlMode[i] > PLAYER_CONTROL_DISABLED || info->aiDifficulty[i] > AI_DIFFICULTY_HARD)
+        {
+            return false;
+        }
+        session->seatAuthority[i] = info->controlMode[i] != PLAYER_CONTROL_HUMAN ? MATCH_SEAT_AI :
+            i == session->localPlayer && !session->room.watching ? MATCH_SEAT_LOCAL : MATCH_SEAT_REMOTE;
+    }
+    session->room.revision = info->revision;
+    memcpy(session->room.names, info->names, sizeof(info->names));
+    memcpy(session->room.confirmed, info->confirmed, sizeof(info->confirmed));
+    if (info->inMatch && session->matchStarted)
+    {
+        if (session->room.watching)
+        {
+            apply_lobby_state_info(session, info);
+            session->connectionStatus = MATCH_CONNECTION_CONNECTED;
+            session->ready = true;
+            reset_reconnect_state(session);
+        }
+        return true;
+    }
     apply_lobby_state_info(session, info);
     session->ready = true;
     session->matchStarted = false;
@@ -1889,7 +1981,7 @@ bool matchSessionSubmitAction(struct MatchSession *session,
         return applied;
     }
 
-    if (!session->ready || !matchSessionHasStarted(session))
+    if (session->room.watching || !session->ready || !matchSessionHasStarted(session))
     {
         return false;
     }
@@ -1963,44 +2055,34 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
         return;
     }
 
+    if (session->room.watching && event->type != NETPLAY_EVENT_LOBBY_STATE &&
+        event->type != NETPLAY_EVENT_ROOM && event->type != NETPLAY_EVENT_DISCONNECTED &&
+        event->type != NETPLAY_EVENT_CONNECTED && event->type != NETPLAY_EVENT_CAPABILITIES)
+    {
+        return;
+    }
+    if (session->isHost && (event->type == NETPLAY_EVENT_HELLO ||
+        event->type == NETPLAY_EVENT_LOBBY_STATE || event->type == NETPLAY_EVENT_MATCH_INIT ||
+        event->type == NETPLAY_EVENT_SNAPSHOT || event->type == NETPLAY_EVENT_ACTION_RESULT ||
+        event->type == NETPLAY_EVENT_ACTION_REJECT || event->type == NETPLAY_EVENT_TRADE_OFFER))
+    {
+        return;
+    }
+    if (session->isHost && (event->type == NETPLAY_EVENT_ACTION_REQUEST ||
+        event->type == NETPLAY_EVENT_TRADE_RESPONSE || event->type == NETPLAY_EVENT_RESYNC_REQUEST) &&
+        find_assigned_remote_player_for_peer(session, event->peerId) == PLAYER_NONE)
+    {
+        return;
+    }
     switch (event->type)
     {
-    case NETPLAY_EVENT_CLIENT_CONNECTED:
-        {
-            const int peerId = event->peerId >= 0 ? event->peerId : 0;
-            const enum PlayerType remotePlayer = assign_remote_player_to_peer(session, peerId);
-
-            session->connectionStatus = MATCH_CONNECTION_CONNECTED;
-            session->ready = true;
-            clear_connection_error(session);
-            debugLog("NET",
-                     "remote client connected (peer=%d local=%d remote=%d)",
-                     peerId,
-                     (int)session->localPlayer,
-                     (int)remotePlayer);
-            uiShowCenteredStatus(loc("Remote player connected."), UI_NOTIFICATION_POSITIVE);
-            sync_state_to_connected_peer(session, peerId, remotePlayer);
-        }
+    case NETPLAY_EVENT_ROOM:
+        handle_room(session, event);
         break;
-
+    case NETPLAY_EVENT_CLIENT_CONNECTED:
     case NETPLAY_EVENT_ADDITIONAL_CLIENT_CONNECTED:
-        if (session->isHost)
-        {
-            const enum PlayerType remotePlayer = assign_remote_player_to_peer(session, event->peerId);
-
-            debugLog("NET",
-                     "additional remote connected (peer=%d remote=%d)",
-                     event->peerId,
-                     (int)remotePlayer);
-            if (remotePlayer == PLAYER_NONE)
-            {
-                uiShowCenteredWarning(loc("Remote connection accepted, but no free remote seat is available."));
-                break;
-            }
-
-            uiShowCenteredStatus(loc("Remote player connected."), UI_NOTIFICATION_POSITIVE);
-            sync_state_to_connected_peer(session, event->peerId, remotePlayer);
-        }
+        // Advertise the protocol, but wait for a seat claim before sending game data.
+        queue_local_capabilities(session);
         break;
 
     case NETPLAY_EVENT_CONNECTED:
@@ -2008,21 +2090,41 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
         {
             /* The relay accepts a host before it has paired a client. */
             session->connectionStatus = MATCH_CONNECTION_WAITING_FOR_PLAYER;
-            session->ready = false;
+            session->ready = session->matchStarted;
             clear_connection_error(session);
         }
         else
         {
             session->connectionStatus = MATCH_CONNECTION_SYNCING;
-            reset_reconnect_state(session);
+            session->room.syncDeadline = netplaySeconds() + 15;
             clear_connection_error(session);
             debugLog("NET", "client connected to host; waiting for hello/lobby");
             uiShowCenteredStatus(loc("Connected to host."), UI_NOTIFICATION_NEUTRAL);
             queue_local_capabilities(session);
+            join_room(session);
         }
         break;
 
     case NETPLAY_EVENT_DISCONNECTED:
+        if (session->isHost)
+        {
+            for (int peer = 0; peer < NETPLAY_MAX_HOST_REMOTE_PLAYERS; peer++)
+            {
+                clear_remote_peer_assignment_for_peer(session, peer);
+                session->room.spectators[peer] = false;
+            }
+            clear_pending_trade_offer(session);
+            session->awaitingAuthoritativeUpdate = false;
+            room_changed(session);
+            session->ready = session->matchStarted;
+            session->connectionStatus = MATCH_CONNECTION_WAITING_FOR_PLAYER;
+            set_connection_error(session, event->message);
+            if (session->relayTransport)
+            {
+                session->room.retryRelayAt = netplaySeconds() + 1;
+            }
+            break;
+        }
         session->ready = false;
         session->pendingUiResetForMatchInit = false;
         session->awaitingAuthoritativeUpdate = false;
@@ -2032,63 +2134,39 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
         session->peerProtocolMaxVersion = 0u;
         session->peerCapabilitiesReceived = false;
         reset_remote_peer_assignments(session);
-        session->connectionStatus = session->networkMode == MATCH_NETWORK_PRIVATE_HOST
-                                        ? MATCH_CONNECTION_WAITING_FOR_PLAYER
-                                        : MATCH_CONNECTION_DISCONNECTED;
+        session->connectionStatus = MATCH_CONNECTION_DISCONNECTED;
         set_connection_error(session, event->message);
         reset_client_transient_ui();
         debugLog("NET", "disconnected event: %s", event->message);
         uiShowCenteredWarning(loc("Remote player disconnected."));
-        if (session->networkMode == MATCH_NETWORK_PRIVATE_HOST)
+        if (strstr(event->message, "Protocol "))
         {
-            for (int player = PLAYER_RED; player <= PLAYER_BLACK; player++)
-            {
-                if (session->seatAuthority[player] == MATCH_SEAT_REMOTE)
-                {
-                    session->seatAuthority[player] = MATCH_SEAT_AI;
-                    session->map.players[player].controlMode = PLAYER_CONTROL_AI;
-                }
-            }
-            broadcast_lobby_state(session);
+            session->connectionStatus = MATCH_CONNECTION_ERROR;
+            session->reconnectEnabled = false;
+            break;
         }
-        if (session->networkMode == MATCH_NETWORK_PRIVATE_CLIENT)
-        {
-            schedule_client_reconnect(session, CLIENT_RECONNECT_DELAY_SECONDS);
-        }
+        schedule_client_reconnect(session, CLIENT_RECONNECT_DELAY_SECONDS);
         break;
 
     case NETPLAY_EVENT_ADDITIONAL_CLIENT_DISCONNECTED:
         if (session->isHost)
         {
+            session->room.spectators[event->peerId] = false;
             clear_remote_peer_assignment_for_peer(session, event->peerId);
-            broadcast_lobby_state(session);
+            if (session->pendingTradePeerId == event->peerId)
+            {
+                clear_pending_trade_offer(session);
+                session->awaitingAuthoritativeUpdate = false;
+            }
+            room_changed(session);
             debugLog("NET", "additional remote disconnected (peer=%d: %s)", event->peerId, event->message);
             uiShowCenteredWarning(loc("Remote player disconnected."));
         }
         break;
 
     case NETPLAY_EVENT_HELLO:
-        {
-            enum PlayerType inferredLocalPlayer = PLAYER_NONE;
-
         session->isHost = false;
-        session->localPlayer = event->hello.assignedPlayer != PLAYER_NONE ? event->hello.assignedPlayer : session->localPlayer;
-        if (session->localPlayer == PLAYER_NONE)
-        {
-            for (int player = PLAYER_RED; player <= PLAYER_BLACK; player++)
-            {
-                if (event->hello.seatAuthority[player] == MATCH_SEAT_REMOTE)
-                {
-                    inferredLocalPlayer = (enum PlayerType)player;
-                    break;
-                }
-            }
-        }
-        if (session->localPlayer == PLAYER_NONE && inferredLocalPlayer != PLAYER_NONE)
-        {
-            session->localPlayer = inferredLocalPlayer;
-        }
-
+        session->localPlayer = event->hello.assignedPlayer;
         for (int player = 0; player < MAX_PLAYERS; player++)
         {
             const enum MatchSeatAuthority hostPerspectiveAuthority = (enum MatchSeatAuthority)event->hello.seatAuthority[player];
@@ -2121,11 +2199,6 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
              (int)session->seatAuthority[1],
              (int)session->seatAuthority[2],
              (int)session->seatAuthority[3]);
-        if (session->localPlayer == PLAYER_NONE)
-        {
-            debugLog("NET", "warning: host hello assigned PLAYER_NONE; awaiting lobby state but local actions will stay blocked");
-        }
-        }
         break;
 
     case NETPLAY_EVENT_LOBBY_STATE:
@@ -2174,7 +2247,7 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
                                            ? session->remotePeerForPlayer[actor]
                                            : -1;
 
-            if (expectedPeerId >= 0 && event->peerId >= 0 && event->peerId != expectedPeerId)
+            if (expectedPeerId < 0 || event->peerId != expectedPeerId)
             {
                 if (session->netplay != NULL)
                 {
@@ -2393,15 +2466,6 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
             session->connectionStatus = MATCH_CONNECTION_ERROR;
             uiShowCenteredWarning(loc("Version mismatch with peer."));
         }
-        else if (session->isHost && session->relayTransport &&
-                 session->connectionStatus == MATCH_CONNECTION_WAITING_FOR_PLAYER)
-        {
-            const enum PlayerType remotePlayer = assign_remote_player_to_peer(session, 0);
-            session->connectionStatus = MATCH_CONNECTION_CONNECTED;
-            session->ready = true;
-            uiShowCenteredStatus(loc("Remote player connected."), UI_NOTIFICATION_POSITIVE);
-            sync_state_to_connected_peer(session, 0, remotePlayer);
-        }
         break;
 
     case NETPLAY_EVENT_RESYNC_REQUEST:
@@ -2448,7 +2512,21 @@ void matchSessionUpdate(struct MatchSession *session)
         handle_netplay_event(session, &event);
     }
 
+    if (session->isHost && session->room.retryRelayAt > 0 && netplaySeconds() >= session->room.retryRelayAt)
+    {
+        session->room.retryRelayAt = netplayStartRelayHost(session->netplay, session->reconnectHost,
+            session->relayServerPort, session->relayRoomCode) ? 0 : netplaySeconds() + 5;
+    }
+    if (!session->isHost && session->connectionStatus == MATCH_CONNECTION_SYNCING &&
+        session->room.syncDeadline > 0 && netplaySeconds() >= session->room.syncDeadline)
+    {
+        session->connectionStatus = MATCH_CONNECTION_DISCONNECTED;
+        set_connection_error(session, "No host response. Check the room code and host.");
+        schedule_client_reconnect(session, CLIENT_RECONNECT_DELAY_SECONDS);
+    }
     attempt_client_reconnect(session);
+    update_gallery(session);
+    publish_board(session);
 }
 
 void matchSessionRefreshStateHash(struct MatchSession *session)

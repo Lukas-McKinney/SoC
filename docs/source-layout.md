@@ -9,6 +9,10 @@ This repo keeps the executable split into a small number of public `.c` entrypoi
 - `src/soc_launch.inc`
   - Owns launch option parsing, persisted settings bootstrap, and match configuration helpers used by `soc.c`.
 
+- `src/soc_room.inc` handles room shortcuts, chat and link status.
+- `src/match_room.inc` implements lobby decisions, seat claims, rematches and public board updates for spectators.
+- `src/host_checkpoint.inc` saves and restores a private host checkpoint. Both session includes are compiled through `src/match_session.c`.
+
 ## Rendering
 
 - `src/renderer.c`

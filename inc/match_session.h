@@ -40,8 +40,33 @@ enum MatchConnectionStatus
     MATCH_CONNECTION_ERROR
 };
 
+struct MatchRoom
+{
+    char names[MAX_PLAYERS][32];
+    unsigned char confirmed[MAX_PLAYERS];
+    uint32_t revision;
+    unsigned char token[16];
+    unsigned char owners[MAX_PLAYERS][16];
+    double takeoverAt[MAX_PLAYERS];
+    bool endpointSaved;
+    bool watching;
+    struct NetplayState *gallery;
+    bool galleryConnected;
+    double galleryRetryAt;
+    bool spectators[MAX_PLAYERS];
+    bool muted;
+    char chat[128];
+    char draft[80];
+    bool typing;
+    double syncDeadline;
+    double retryRelayAt;
+    uint32_t publicHash;
+    bool publicDirty;
+};
+
 struct MatchSession
 {
+    struct MatchRoom room;
     struct Map map;
     bool isHost;
     enum PlayerType localPlayer;
@@ -79,6 +104,12 @@ struct MatchSession
     int remotePeerForPlayer[MAX_PLAYERS];
 };
 
+bool matchSessionToggleReady(struct MatchSession *session);
+bool matchSessionChooseColor(struct MatchSession *session, enum PlayerType color);
+bool matchSessionChat(struct MatchSession *session, const char *text);
+bool matchSessionTakeover(struct MatchSession *session);
+bool matchSessionWriteCheckpoint(const struct MatchSession *session, const char *path);
+bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *path);
 void matchSessionInit(struct MatchSession *session);
 void matchSessionShutdown(struct MatchSession *session);
 void matchSessionConfigureHotseat(struct MatchSession *session);

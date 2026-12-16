@@ -473,7 +473,7 @@ void DrawTradeModal(const struct Map *map)
         targetPanel.width * scale,
         targetPanel.height * scale};
     const Rectangle closeButton = {panel.x + panel.width - 42.0f, panel.y + 12.0f, 28.0f, 28.0f};
-    const Rectangle confirmButton = {panel.x + 26.0f * scale, panel.y + panel.height - 48.0f * scale, 408.0f * scale, 34.0f * scale};
+    const Rectangle confirmButton = GetTradeConfirmBounds(panel);
     const Color panelColor = UiPanelColor();
     const Color borderColor = UiPanelBorderColor();
     const Color textColor = UiTextColor();
@@ -535,9 +535,9 @@ void DrawTradeModal(const struct Map *map)
     }
 
     DrawUiText(loc("Amount"), panel.x + panel.width * 0.5f - 32.0f, panel.y + 248.0f, 18, Fade(mutedText, alpha));
-    const Rectangle tradeMinus = {panel.x + panel.width * 0.5f - 112.0f, panel.y + 276.0f, 28.0f, 28.0f};
+    const Rectangle tradeMinus = GetTradeAmountButtonBounds(panel, false);
     const Rectangle tradeTrack = {panel.x + panel.width * 0.5f - 68.0f, panel.y + 284.0f, 136.0f, 12.0f};
-    const Rectangle tradePlus = {panel.x + panel.width * 0.5f + 84.0f, panel.y + 276.0f, 28.0f, 28.0f};
+    const Rectangle tradePlus = GetTradeAmountButtonBounds(panel, true);
     DrawRectangleRounded(tradeMinus, 0.22f, 6, UiDisabledFillColor());
     DrawRectangleLinesEx(tradeMinus, 1.5f, borderColor);
     DrawCenteredUiTextFitted("-", tradeMinus, 24, 20, -1.0f, textColor);
@@ -945,7 +945,8 @@ void DrawPlayerPanel(const struct Map *map)
 
     DrawPanelFrame(panel, 0.08f, UiScaled(6.0f), UiScaled(8.0f), 0.10f, panelColor, borderColor);
 
-    DrawUiText(playerLabel, panelX + UiScaled(16.0f), panelY + UiScaled(14.0f), UiScaledFont(26), UiReadablePlayerColor(player->type));
+    DrawLeftUiTextFitted(playerLabel, (Rectangle){panelX + UiScaled(16), panelY + UiScaled(12),
+                         panel.width - UiScaled(32), UiScaled(30)}, 0, 26, 13, 0, UiReadablePlayerColor(player->type));
     DrawUiText(showingPinnedLocalInfo ? loc("Your Hand") : loc("Current Player"), panelX + UiScaled(16.0f), panelY + UiScaled(44.0f), UiScaledFont(16), mutedText);
 
     const int totalVp = gameComputeVictoryPoints(map, player->type);
@@ -1659,7 +1660,8 @@ void DrawTurnPanel(const struct Map *map)
         }
         if (errorLabel[0] != '\0')
         {
-            DrawUiText(errorLabel, panel.x + UiScaled(16.0f), panel.y + panel.height - UiScaled(40.0f), UiScaledFont(13), (Color){146, 54, 46, 255});
+            DrawLeftUiTextFitted(errorLabel, (Rectangle){panel.x + UiScaled(16), panel.y + panel.height - UiScaled(40),
+                                 panel.width - UiScaled(32), UiScaled(17)}, 0, 13, 10, 0, (Color){146, 54, 46, 255});
         }
     }
     if (gameHasWinner(map))
@@ -1763,8 +1765,7 @@ void DrawTurnPanel(const struct Map *map)
         DrawUiText(loc("Move Thief"), panel.x + UiScaled(16.0f), panel.y + UiScaled(148.0f), UiScaledFont(24), (Color){171, 82, 54, 255});
         DrawUiText(loc("Select a land tile"), panel.x + UiScaled(16.0f), panel.y + UiScaled(178.0f), UiScaledFont(18), mutedText);
         DrawUiText(loc("before ending turn"), panel.x + UiScaled(16.0f), panel.y + UiScaled(200.0f), UiScaledFont(18), mutedText);
-        DrawTurnActionButton(rollDiceButton, loc("Roll Dice (Enter)"), 22, mutedButton, borderColor, UiDisabledTextColor(), actionColor, &gRollDiceButtonAnimation);
-        DrawTurnActionButton(endTurnButton, loc("End Turn"), 22, UiDisabledFillColor(), UiDisabledBorderColor(), UiDisabledTextColor(), mutedButton, &gEndTurnButtonAnimation);
+
         return;
     }
 
@@ -1848,7 +1849,10 @@ void DrawVictoryOverlay(const struct Map *map)
     const char *hint = loc("Choose what to do next.");
     const int hintWidth = MeasureUiText(hint, 18);
     const char *showBoardLabel = loc("Show Board");
-    const char *restartLabel = loc("Restart Game");
+    const struct MatchSession *active = matchSessionGetActive();
+    const char *restartLabel = !matchSessionIsNetplay(active) ? loc("Restart Game") :
+        active->room.watching ? "Spectating" :
+        active->localPlayer >= 0 && active->room.confirmed[active->localPlayer] ? "Voted" : "Rematch";
     const char *menuLabel = loc("Back to Menu");
     DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.36f));
     DrawPanelFrame(panel, 0.08f, 8.0f, 10.0f, 0.14f, panelColor, borderColor);

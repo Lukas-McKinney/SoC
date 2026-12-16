@@ -1,0 +1,159 @@
+#include "renderer.h"
+#include "renderer_ui.h"
+#include "localization.h"
+#include "match_session.h"
+#include "ui_state.h"
+
+#include <assert.h>
+#include <stdio.h>
+
+static void check_controls(void)
+{
+    Rectangle controls[] = {
+        GetPlayerPanelBounds(), GetTurnPanelBounds(), GetTradeButtonBounds(),
+        GetPlayerTradeButtonBounds(), GetBuildPanelBounds()
+    };
+    for (int j = 0; j < 5; j++)
+    {
+        Rectangle r = controls[j];
+        assert(r.x >= 0 && r.y >= 0 && r.x + r.width <= GetScreenWidth() && r.y + r.height <= GetScreenHeight());
+        for (int k = 0; k < j; k++)
+        {
+            assert(!CheckCollisionRecs(r, controls[k]));
+        }
+    }
+    assert(!CheckCollisionRecs(GetTradeModalBounds(), controls[0]));
+    assert(!CheckCollisionRecs(GetPlayerTradeModalBounds(), controls[1]));
+    assert(!CheckCollisionRecs(GetRollDiceButtonBounds(), GetEndTurnButtonBounds()));
+    if (uiGetBuildPanelOpenAmount() == 1)
+    {
+        Rectangle cards[] = {GetBuildPanelRoadCardBounds(), GetBuildPanelCityCardBounds(),
+                             GetBuildPanelSettlementCardBounds(), GetBuildPanelDevelopmentCardBounds()};
+        for (int i = 0; i < 4; i++)
+        {
+            Rectangle card = cards[i];
+            assert(CheckCollisionPointRec((Vector2){card.x, card.y}, controls[4]));
+            assert(CheckCollisionPointRec((Vector2){card.x + card.width - 1, card.y + card.height - 1}, controls[4]));
+        }
+    }
+}
+
+static void check_hand(const struct Map *map)
+{
+    bool seen[DEVELOPMENT_CARD_COUNT] = {false};
+    for (int x = 0; x < GetScreenWidth(); x += 16)
+    {
+        SetMousePosition(x, GetScreenHeight() - 70);
+        enum DevelopmentCardType type;
+        if (GetHoveredDevelopmentHandCard(map, &type))
+        {
+            seen[type] = true;
+            assert(!CheckCollisionPointRec(GetMousePosition(), GetBuildPanelBounds()));
+            assert(!CheckCollisionPointRec(GetMousePosition(), GetTurnPanelBounds()));
+        }
+    }
+    for (int i = 0; i < DEVELOPMENT_CARD_COUNT; i++)
+    {
+        assert(seen[i]);
+    }
+    SetMousePosition(0, 0);
+}
+
+static void click(struct MatchSession *session, Rectangle button)
+{
+    // Raylib automation event IDs for left mouse down and up.
+    SetMousePosition(button.x + button.width / 2, button.y + button.height / 2);
+    PlayAutomationEvent((AutomationEvent){.type = 6, .params = {MOUSE_BUTTON_LEFT}});
+    HandleMapInput(session);
+    PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
+}
+
+static void check_trade_input(struct MatchSession *session)
+{
+    session->map.rolledThisTurn = true;
+    uiSetBuildPanelOpen(false);
+    uiSetTradeMenuOpen(true);
+    for (int i = 0; i < 100; i++)
+    {
+        updateUiState(&session->map);
+    }
+    assert(uiGetTradeMenuOpenAmount() == 1);
+    gTradeAmount = 1;
+    Rectangle panel = GetTradeModalBounds();
+    click(session, GetTradeAmountButtonBounds(panel, true));
+    assert(gTradeAmount == 2);
+    click(session, GetTradeAmountButtonBounds(panel, false));
+    assert(gTradeAmount == 1);
+    uiSetTradeMenuOpen(false);
+    session->map.rolledThisTurn = false;
+    for (int i = 0; i < 100; i++)
+    {
+        updateUiState(&session->map);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    const int sizes[][2] = {{1280, 720}, {1366, 768}, {1440, 980}, {1920, 1080}, {1024, 720}};
+    InitWindow(1280, 720, "Layout validation");
+    LoadRendererAssets();
+    initUiState();
+    struct MatchSession session;
+    matchSessionInit(&session);
+    matchSessionSetActive(&session);
+    assert(setupMap(&session.map));
+    matchSessionConfigureHotseat(&session);
+    session.map.phase = GAME_PHASE_PLAY;
+    struct PlayerState *player = &session.map.players[session.map.currentPlayer];
+    for (int i = 0; i < 5; i++)
+    {
+        player->resources[i] = 19;
+        player->developmentCards[i] = i == 0 ? 14 : i == 1 ? 5 : 2;
+    }
+    WaitTime(1.6);
+    SetTargetFPS(60);
+    BeginDrawing();
+    EndDrawing();
+    locSetLanguage(UI_LANGUAGE_GERMAN);
+    uiShowCenteredWarning("Layout validation");
+    for (int i = 0; i < 5; i++)
+    {
+        SetWindowSize(sizes[i][0], sizes[i][1]);
+        BeginDrawing();
+        EndDrawing();
+        for (int open = 0; open <= 1; open++)
+        {
+            uiSetBuildPanelOpen(open);
+            for (int frame = 0; frame < 100; frame++)
+            {
+                updateUiState(&session.map);
+                check_controls();
+            }
+            check_hand(&session.map);
+            BeginDrawing();
+            ClearBackground(RAYWHITE);
+            DrawMap(&session.map);
+            EndDrawing();
+            if (argc > 1)
+            {
+                TakeScreenshot(TextFormat("%s-%d-%d.png", argv[1], GetScreenWidth(), open));
+            }
+        }
+        check_trade_input(&session);
+    }
+    uiSetBuildPanelOpen(true);
+    for (int frame = 0; frame < 100; frame++)
+    {
+        updateUiState(&session.map);
+    }
+    for (int width = 1024; width <= 1920; width += 8)
+    {
+        SetWindowSize(width, 720 + (width - 1024) * 360 / 896);
+        check_controls();
+    }
+    matchSessionShutdown(&session);
+    UnloadRendererAssets();
+    CloseWindow();
+    puts("Layout checks passed");
+    return 0;
+}

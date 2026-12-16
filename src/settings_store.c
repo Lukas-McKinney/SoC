@@ -38,6 +38,8 @@ void settingsStoreLoadDefaults(struct PersistedSettings *settings)
     settings->totalLosses = 0ULL;
     snprintf(settings->profileName, sizeof(settings->profileName), "%s", "Player");
     snprintf(settings->multiplayerHostAddress, sizeof(settings->multiplayerHostAddress), "%s", "127.0.0.1");
+    settings->relayHost[0] = 0;
+    settings->relayPort = 443;
     settings->multiplayerPort = 24680u;
 }
 
@@ -89,7 +91,7 @@ const char *settingsStorePath(void)
 bool settingsStoreLoad(struct PersistedSettings *settings)
 {
     FILE *file = NULL;
-    char line[128];
+    char line[256];
     bool loaded = false;
 
     if (settings == NULL)
@@ -190,6 +192,19 @@ bool settingsStoreLoad(struct PersistedSettings *settings)
                      value[0] != '\0' ? value : "Player");
             loaded = true;
         }
+        else if (strcmp(key, "relay_host") == 0)
+        {
+            snprintf(settings->relayHost, sizeof(settings->relayHost), "%.127s", value);
+            loaded = true;
+        }
+        else if (strcmp(key, "relay_port") == 0)
+        {
+            const long port = strtol(value, NULL, 10);
+            if (port > 0 && port <= 65535)
+            {
+                settings->relayPort = (unsigned short)port;
+            }
+        }
         else if (strcmp(key, "multiplayer_host") == 0)
         {
             snprintf(settings->multiplayerHostAddress,
@@ -239,6 +254,7 @@ bool settingsStoreSave(const struct PersistedSettings *settings)
     fprintf(file, "total_wins=%llu\n", settings->totalWins);
     fprintf(file, "total_losses=%llu\n", settings->totalLosses);
     fprintf(file, "profile_name=%s\n", settings->profileName);
+    fprintf(file, "relay_host=%s\nrelay_port=%u\n", settings->relayHost, (unsigned)settings->relayPort);
     fprintf(file, "multiplayer_host=%s\n", settings->multiplayerHostAddress);
     fprintf(file, "multiplayer_port=%u\n", (unsigned int)settings->multiplayerPort);
 
@@ -246,10 +262,20 @@ bool settingsStoreSave(const struct PersistedSettings *settings)
     return true;
 }
 
+void settingsStoreRememberRelay(const char *host, unsigned short port)
+{
+    struct PersistedSettings settings;
+    settingsStoreLoad(&settings);
+    snprintf(settings.relayHost, sizeof(settings.relayHost), "%s", host);
+    settings.relayPort = port;
+    settingsStoreSave(&settings);
+}
+
 bool settingsStoreSaveCurrent(void)
 {
     struct PersistedSettings settings;
 
+    settingsStoreLoad(&settings);
     settings.theme = uiGetTheme();
     settings.windowMode = uiGetWindowMode();
     settings.language = locGetLanguage();
@@ -263,11 +289,11 @@ bool settingsStoreSaveCurrent(void)
              sizeof(settings.profileName),
              "%s",
              uiGetProfileName());
-    snprintf(settings.multiplayerHostAddress,
-             sizeof(settings.multiplayerHostAddress),
-             "%s",
-             MainMenuGetMultiplayerHostAddress());
-    settings.multiplayerPort = MainMenuGetMultiplayerPort();
+    if (!MainMenuIsUsingRelay())
+    {
+        snprintf(settings.multiplayerHostAddress, sizeof(settings.multiplayerHostAddress), "%s", MainMenuGetMultiplayerHostAddress());
+        settings.multiplayerPort = MainMenuGetMultiplayerPort();
+    }
     return settingsStoreSave(&settings);
 }
 

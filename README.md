@@ -91,6 +91,10 @@ These are intentional shortcuts or current prototype settings:
   - robber sub-choices use fast post-resolution scoring so thief turns stay responsive
   - long-horizon strategy is still guided by state evaluation rather than a full-game solve
 
+## Development Roadmap
+
+See the [development roadmap](docs/development-roadmap.md) for proposed features, implementation steps and acceptance checks.
+
 ## Source Layout
 
 For a quick map of the codebase, see [docs/source-layout.md](docs/source-layout.md).
@@ -210,11 +214,11 @@ make RAYLIB_CFLAGS="..." RAYLIB_LIBS="..." OPENSSL_CFLAGS="..." OPENSSL_LIBS="..
 
 ## Share a multiplayer invitation
 
-1. In **Multiplayer → Host**, enter the relay hostname or IPv4 address and port. Select **New Code** for a six-character room, or enter your own code. Leave the room blank for a direct LAN game.
-2. Select **Open Lobby** and **Copy Invite**. You can also copy the invitation before opening the lobby. Share it privately with your friend.
-3. In **Multiplayer → Join**, choose **Paste Invite** or press Ctrl+V. Check the relay address, port and room before selecting **Join Match**. The host can start after a compatible client connects.
+1. In **Multiplayer → Host**, enter the relay hostname and port. Host generates a room code automatically. Clear it for a direct LAN game.
+2. Select **Open Lobby**, then **Copy Invite**. Share the invitation privately. An occupied room can cause the host to generate a replacement code.
+3. In **Multiplayer → Join**, choose **Paste Invite** or press Ctrl+V. Check the endpoint and room before joining. Each human selects **Ready**, then the host selects **Start Match**.
 
-The invitation is plain text such as `soc://relay.example.com:443/ABC234`. It includes the relay address even when hidden on screen. A room code does not authenticate players or reserve the room. Generate a new code if the room is occupied. Older clients can enter the three fields manually.
+Use matching v0.2.0 clients. See the [private room guide](docs/remote-play.md) for verified WSS, spectators, chat, automatic rejoining and host checkpoints.
 
 ## Internet Relay
 
@@ -316,12 +320,12 @@ Release packages include Raylib.
 
 ### Linux package
 
-Download the Linux x86-64 archive and checksum from [Releases](https://github.com/Lukas-McKinney/SoC/releases). Use a desktop with X11 or XWayland, OpenGL 3.3 and OpenSSL 3. For v0.1.10, run these commands from your downloads folder.
+Download the Linux x86-64 archive and checksum from [Releases](https://github.com/Lukas-McKinney/SoC/releases). Use a desktop with X11 or XWayland, OpenGL 3.3 and OpenSSL 3. For v0.2.0, run these commands from your downloads folder.
 
 ```bash
-sha256sum -c SoC-v0.1.10-linux-x86_64.sha256.txt
-tar -xzf SoC-v0.1.10-linux-x86_64.tar.gz
-cd SoC-v0.1.10-linux-x86_64
+sha256sum -c SoC-v0.2.0-linux-x86_64.sha256.txt
+tar -xzf SoC-v0.2.0-linux-x86_64.tar.gz
+cd SoC-v0.2.0-linux-x86_64
 ./settlers
 ```
 
