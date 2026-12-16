@@ -2,6 +2,12 @@
 
 This changelog summarizes user-visible changes from `v0.1.5` to the current `HEAD`.
 
+## v0.3.0 (unreleased)
+
+- Copy a board code with F9 as host or in local play. Use `--board` to recreate the layout without sharing private draws.
+- Use `--balanced` to separate 6 and 8 tokens. See the [board comparison](docs/board-layouts.md).
+- Fixed macOS checksum paths so the checksum and archive can be verified in the same folder.
+
 ## v0.2.0
 
 - Kept build, trade and hand controls separate after resizing. Fixed water-trade amount clicks and exposed each development stack's count.

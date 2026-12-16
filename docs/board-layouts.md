@@ -19,3 +19,5 @@ Run `make board-test` to compare seeds 0 through 999. Both presets keep the dese
 | Layout fingerprint | `85f21c3b` | `85538e5d` |
 
 Each production point is one way out of 36 to roll a tile number with two dice. Resource spread is the highest resource total minus the lowest. The opening score sums adjacent tile points at each vertex on the empty board and takes the maximum. Percentiles use nearest ranks. Separation lowered the upper end of opening production in this sample. It did not improve median resource spread. No resource or opening thresholds are enforced.
+
+[Linux, macOS and Windows validation](https://github.com/Lukas-McKinney/SoC/actions/runs/49869794178) confirmed both fingerprints across all three platforms.
