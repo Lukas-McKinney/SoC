@@ -1374,6 +1374,10 @@ static void process_client_input(struct RelayClient *clients, int index)
 
 int main(int argc, char **argv)
 {
+#ifdef SIGPIPE
+    /* A peer can close during a write. Let send report EPIPE to that room. */
+    signal(SIGPIPE, SIG_IGN);
+#endif
     fprintf(stderr, "[relay] starting main\n");
     RelaySocket listenSocket = RELAY_INVALID_SOCKET;
     struct sockaddr_in listenAddress;

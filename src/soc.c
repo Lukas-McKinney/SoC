@@ -7,6 +7,7 @@
 #include "game_action.h"
 #include "game_logic.h"
 #include "netplay.h"
+#include "relay_invite.h"
 #include "localization.h"
 #include "main_menu.h"
 #include "map.h"
@@ -549,12 +550,12 @@ static enum NetplayLobbyAction HandleNetplayLobbyInput(struct MatchSession *sess
     const float cardWidth = (panel.width - 52.0f - gutter) * 0.5f;
     const float cardHeight = 98.0f;
     const float startX = panel.x + 26.0f;
-    const float startY = panel.y + 136.0f;
+    const float startY = panel.y + 158.0f;
     const Rectangle aiDifficultyButton = {panel.x + 26.0f, panel.y + panel.height - 116.0f, panel.width - 52.0f, 42.0f};
     const Rectangle endpointButton = {panel.x + panel.width - 96.0f, panel.y + 100.0f, 70.0f, 26.0f};
-    const Rectangle copyButton = {panel.x + panel.width - 174.0f, panel.y + 100.0f, 70.0f, 26.0f};
-    const Rectangle primaryButton = {panel.x + 26.0f, panel.y + panel.height - 58.0f, panel.width - 168.0f, 40.0f};
-    const Rectangle secondaryButton = {panel.x + panel.width - 122.0f, panel.y + panel.height - 58.0f, 96.0f, 40.0f};
+    const Rectangle copyButton = {panel.x + panel.width - 274.0f, panel.y + 100.0f, 170.0f, 26.0f};
+    const Rectangle primaryButton = {panel.x + 26.0f, panel.y + panel.height - 58.0f, panel.width - 264.0f, 40.0f};
+    const Rectangle secondaryButton = {panel.x + panel.width - 218.0f, panel.y + panel.height - 58.0f, 192.0f, 40.0f};
 
     if (IsKeyPressed(KEY_ESCAPE))
     {
@@ -606,7 +607,7 @@ static enum NetplayLobbyAction HandleNetplayLobbyInput(struct MatchSession *sess
         session->netplay != NULL &&
         CheckCollisionPointRec(mouse, copyButton))
     {
-        char endpoint[96];
+        char endpoint[192];
         const char *address = NULL;
         const unsigned short port = session->relayTransport
                                         ? session->relayServerPort
@@ -614,7 +615,15 @@ static enum NetplayLobbyAction HandleNetplayLobbyInput(struct MatchSession *sess
 
         if (session->relayTransport)
         {
-            address = session->relayServerAddress;
+            if (!relayInviteFormat(endpoint, sizeof(endpoint), session->relayServerAddress, port,
+                                   session->relayRoomCode[0] ? session->relayRoomCode : "default"))
+            {
+                uiShowCenteredStatus(loc("Use a relay hostname or IPv4 address."), UI_NOTIFICATION_NEGATIVE);
+                return NETPLAY_LOBBY_ACTION_NONE;
+            }
+            SetClipboardText(endpoint);
+            uiShowCenteredStatus(loc("Copied!"), UI_NOTIFICATION_POSITIVE);
+            return NETPLAY_LOBBY_ACTION_NONE;
         }
         else
         {
@@ -757,9 +766,9 @@ static const char *NetplayLobbySeatRoleLabel(const struct MatchSession *session,
 
 static void DrawNetplayLobby(const struct MatchSession *session)
 {
-    char endpointLine[128];
+    char endpointLine[224];
     char detailLine[96];
-    char endpointValue[96];
+    char endpointValue[144];
     char difficultyLabel[48];
     char profileLine[96];
     const char *connectionError = session != NULL ? matchSessionGetConnectionError(session) : "";
@@ -770,15 +779,15 @@ static void DrawNetplayLobby(const struct MatchSession *session)
         760.0f,
         540.0f};
     const Rectangle endpointButton = {panel.x + panel.width - 96.0f, panel.y + 100.0f, 70.0f, 26.0f};
-    const Rectangle copyButton = {panel.x + panel.width - 174.0f, panel.y + 100.0f, 70.0f, 26.0f};
+    const Rectangle copyButton = {panel.x + panel.width - 274.0f, panel.y + 100.0f, 170.0f, 26.0f};
     const Rectangle aiDifficultyButton = {panel.x + 26.0f, panel.y + panel.height - 116.0f, panel.width - 52.0f, 42.0f};
-    const Rectangle primaryButton = {panel.x + 26.0f, panel.y + panel.height - 58.0f, panel.width - 168.0f, 40.0f};
-    const Rectangle secondaryButton = {panel.x + panel.width - 122.0f, panel.y + panel.height - 58.0f, 96.0f, 40.0f};
+    const Rectangle primaryButton = {panel.x + 26.0f, panel.y + panel.height - 58.0f, panel.width - 264.0f, 40.0f};
+    const Rectangle secondaryButton = {panel.x + panel.width - 218.0f, panel.y + panel.height - 58.0f, 192.0f, 40.0f};
     const float gutter = 18.0f;
     const float cardWidth = (panel.width - 52.0f - gutter) * 0.5f;
     const float cardHeight = 98.0f;
     const float startX = panel.x + 26.0f;
-    const float startY = panel.y + 136.0f;
+    const float startY = panel.y + 158.0f;
     const Color panelColor = darkTheme ? (Color){35, 43, 55, 252} : (Color){245, 237, 217, 252};
     const Color borderColor = darkTheme ? (Color){132, 151, 176, 255} : (Color){118, 88, 56, 255};
     const Color textColor = darkTheme ? (Color){236, 241, 246, 255} : (Color){54, 39, 29, 255};
@@ -840,19 +849,21 @@ static void DrawNetplayLobby(const struct MatchSession *session)
     DrawUiText(loc("Private multiplayer supports 2 to 4 active seats."), panel.x + 26.0f, panel.y + 60.0f, 17, bodyColor);
     DrawUiText(NetplayLobbyStatusLabel(session), panel.x + 26.0f, panel.y + 86.0f, 18, accentColor);
     snprintf(profileLine, sizeof(profileLine), loc("Profile: %s"), uiGetProfileName());
-    DrawUiText(profileLine, panel.x + 26.0f, panel.y + 124.0f, 15, bodyColor);
+    DrawUiText(profileLine, panel.x + 400.0f, panel.y + 32.0f, 15, bodyColor);
     DrawUiText(matchSessionIsHost(session)
                    ? loc("Click a seat to cycle Remote, AI, or Closed.")
                    : loc("Waiting for host to start the match."),
                panel.x + 26.0f,
-               panel.y + 108.0f,
+               panel.y + 133.0f,
                16,
                bodyColor);
     if (endpointLine[0] != '\0')
     {
+        BeginScissorMode((int)panel.x + 26, (int)panel.y + 106, (int)panel.width - 310, 22);
         DrawUiText(endpointLine, panel.x + 26.0f, panel.y + 108.0f, 16, bodyColor);
+        EndScissorMode();
         DrawLobbyButton(copyButton,
-                        loc("Copy"),
+                        session->relayTransport ? loc("Copy Invite") : loc("Copy"),
                         sectionFill,
                         borderColor,
                         textColor,
@@ -903,20 +914,13 @@ static void DrawNetplayLobby(const struct MatchSession *session)
             displayedDifficulty = session->map.players[player].aiDifficulty;
             snprintf(detailLine, sizeof(detailLine), "%s", aiDifficultyLabel(session->map.players[player].aiDifficulty));
         }
-        else if (matchSessionGetConnectionStatus(session) != MATCH_CONNECTION_CONNECTED)
-        {
-            snprintf(detailLine, sizeof(detailLine), "%s", NetplayLobbyStatusLabel(session));
-        }
-        else if (matchSessionGetSeatAuthority(session, (enum PlayerType)player) == MATCH_SEAT_REMOTE && matchSessionIsHost(session))
-        {
-            snprintf(detailLine,
-                     sizeof(detailLine),
-                     "%s",
-                     matchSessionGetConnectionStatus(session) == MATCH_CONNECTION_CONNECTED ? loc("Connected") : loc("Waiting for remote player..."));
-        }
         else if (matchSessionGetLocalPlayer(session) == player)
         {
             snprintf(detailLine, sizeof(detailLine), "%s", uiGetProfileName());
+        }
+        else if (matchSessionGetConnectionStatus(session) != MATCH_CONNECTION_CONNECTED)
+        {
+            snprintf(detailLine, sizeof(detailLine), "%s", NetplayLobbyStatusLabel(session));
         }
         else
         {
@@ -950,28 +954,17 @@ static void DrawNetplayLobby(const struct MatchSession *session)
                     false,
                     matchSessionIsHost(session) && !matchSessionHasStarted(session) && aiSeatCount > 0);
 
-    if (session != NULL && !matchSessionIsHost(session))
+    if (connectionError[0] != '\0')
     {
-        if (connectionError[0] != '\0')
-        {
-            DrawUiText(connectionError, panel.x + 26.0f, primaryButton.y - 30.0f, 16, errorColor);
-        }
-        else
-        {
-            DrawUiText(loc("Waiting for host to start the match."), panel.x + 26.0f, primaryButton.y - 30.0f, 16, bodyColor);
-        }
+        DrawUiText(connectionError, panel.x + 26.0f, aiDifficultyButton.y - 32.0f, 16, errorColor);
     }
-    else if (connectionError[0] != '\0')
+    else if (matchSessionIsHost(session) && !hostCanStart)
     {
-        DrawUiText(connectionError, panel.x + 26.0f, primaryButton.y - 30.0f, 16, errorColor);
-    }
-    else if (!hostCanStart)
-    {
-        DrawUiText(loc("Host can start once a remote seat is connected and at least 2 seats are active."), panel.x + 26.0f, primaryButton.y - 30.0f, 16, bodyColor);
+        DrawUiText(loc("Host can start once a remote seat is connected and at least 2 seats are active."), panel.x + 26.0f, aiDifficultyButton.y - 32.0f, 16, bodyColor);
     }
 
     DrawLobbyButton(primaryButton,
-                    matchSessionIsHost(session) ? loc("Start Match") : loc("Waiting for host to start the match."),
+                    matchSessionIsHost(session) ? loc("Start Match") : loc("Waiting for host..."),
                     accentColor,
                     borderColor,
                     RAYWHITE,

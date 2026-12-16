@@ -3,6 +3,7 @@
 #include "ai_controller.h"
 #include "localization.h"
 #include "netplay.h"
+#include "relay_invite.h"
 #include "renderer_ui.h"
 #include "settings_store.h"
 #include "ui_state.h"
@@ -38,6 +39,8 @@ struct MultiplayerPopupLayout
     Rectangle hostAddressField;
     Rectangle portField;
     Rectangle roomCodeField;
+    Rectangle inviteButton;
+    Rectangle generateButton;
     Rectangle confirmButton;
     Rectangle cancelButton;
     Rectangle closeButton;
@@ -127,6 +130,61 @@ static char gMainMenuMultiplayerHostAddress[128] = "127.0.0.1";
 static char gMainMenuMultiplayerPortText[8] = "24680";
 static char gMainMenuMultiplayerRoomCode[32] = "";
 static char gMainMenuMultiplayerError[96] = {0};
+static double gInviteCopiedUntil;
+static bool gInvalidInvite;
+
+static void GenerateRoomCode(void)
+{
+    static const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    char code[7] = {0};
+    for (size_t i = 0; i < sizeof(code) - 1; ++i)
+    {
+        code[i] = alphabet[GetRandomValue(0, (int)sizeof(alphabet) - 2)];
+    }
+    MainMenuSetMultiplayerRoomCode(code);
+    MainMenuSetMultiplayerError(NULL);
+    gMainMenuMultiplayerField = MAIN_MENU_MULTIPLAYER_FIELD_HOST_ADDRESS;
+}
+
+static void PasteRelayInvite(const char *text)
+{
+    struct RelayInvite invite;
+    if (!relayInviteParse(text, &invite))
+    {
+        MainMenuSetMultiplayerError(loc("Invalid invitation. Copy the full invite."));
+        gInvalidInvite = true;
+        return;
+    }
+    MainMenuSetMultiplayerRoomCode(invite.room);
+    MainMenuSetMultiplayerHostAddress(invite.host);
+    MainMenuSetMultiplayerPort(invite.port);
+    MainMenuSetMultiplayerError(NULL);
+    gMainMenuMultiplayerField = MAIN_MENU_MULTIPLAYER_FIELD_NONE;
+}
+
+static void CopyRelayInvite(void)
+{
+    char message[96];
+    char text[192];
+    if (!MultiplayerRelayModeRequested())
+    {
+        GenerateRoomCode();
+    }
+    if (!ValidateMultiplayerConfig(message, sizeof(message)))
+    {
+        MainMenuSetMultiplayerError(message);
+        return;
+    }
+    if (!relayInviteFormat(text, sizeof(text), gMainMenuMultiplayerHostAddress,
+                           MainMenuGetMultiplayerPort(), gMainMenuMultiplayerRoomCode))
+    {
+        MainMenuSetMultiplayerError(loc("Use a relay hostname or IPv4 address."));
+        return;
+    }
+    SetClipboardText(text);
+    MainMenuSetMultiplayerError(NULL);
+    gInviteCopiedUntil = GetTime() + 2.0;
+}
 static bool gMainMenuProfileNameEditing = false;
 static char gMainMenuProfileNameBuffer[32] = "Player";
 
@@ -248,6 +306,25 @@ enum MainMenuAction HandleMainMenuInput(void)
         {
             CycleMultiplayerAiDifficulty();
             gMainMenuMultiplayerError[0] = '\0';
+            return MAIN_MENU_ACTION_NONE;
+        }
+        if (CheckCollisionPointRec(mouse, layout.inviteButton))
+        {
+            if (gMainMenuMultiplayerMode == MAIN_MENU_MULTIPLAYER_JOIN)
+            {
+                PasteRelayInvite(GetClipboardText());
+            }
+            else
+            {
+                CopyRelayInvite();
+            }
+            return MAIN_MENU_ACTION_NONE;
+        }
+        if (gMainMenuMultiplayerMode == MAIN_MENU_MULTIPLAYER_HOST &&
+            CheckCollisionPointRec(mouse, layout.generateButton))
+        {
+            GenerateRoomCode();
+            gInviteCopiedUntil = 0;
             return MAIN_MENU_ACTION_NONE;
         }
         if (CheckCollisionPointRec(mouse, layout.hostAddressField))
@@ -783,10 +860,10 @@ static struct MultiplayerPopupLayout BuildMultiplayerPopupLayout(void)
 
     /* Compute heights so ai-difficulty, address, port, and room remain readable in both modes. */
     const float aiDifficultyY = controlsTopY; /* used when hosting */
-    const float hostAddressY = joinMode ? controlsTopY : aiDifficultyY + smallFieldH + 20.0f;
-    const float portY = hostAddressY + largeFieldH + 36.0f;
+    const float hostAddressY = joinMode ? controlsTopY : aiDifficultyY + smallFieldH + 32.0f;
+    const float portY = hostAddressY + largeFieldH + 48.0f;
     const float roomY = portY + largeFieldH + 28.0f;
-    const float bottomMargin = 58.0f + 20.0f; /* space for buttons + padding */
+    const float bottomMargin = 58.0f + 62.0f; /* reserve two status lines above the buttons */
     const float panelHeight = (roomY + largeFieldH + bottomMargin) - 0.0f; /* will center later */
     const Rectangle panel = {
         (float)GetScreenWidth() * 0.5f - panelWidth * 0.5f,
@@ -803,6 +880,13 @@ static struct MultiplayerPopupLayout BuildMultiplayerPopupLayout(void)
     layout.hostAddressField = (Rectangle){panel.x + 26.0f, panel.y + hostAddressY, fieldWidth, largeFieldH};
     layout.portField = (Rectangle){panel.x + 26.0f, panel.y + portY, fieldWidth, largeFieldH};
     layout.roomCodeField = (Rectangle){panel.x + 26.0f, panel.y + roomY, fieldWidth, largeFieldH};
+    layout.portField.width -= 212.0f;
+    layout.inviteButton = (Rectangle){layout.portField.x + 214.0f, layout.portField.y, 202.0f, largeFieldH};
+    layout.generateButton = (Rectangle){layout.inviteButton.x, layout.roomCodeField.y, 202.0f, largeFieldH};
+    if (!joinMode)
+    {
+        layout.roomCodeField.width -= 212.0f;
+    }
     layout.confirmButton = (Rectangle){panel.x + 26.0f, panel.y + panel.height - 58.0f, panel.width - 168.0f, 38.0f};
     layout.cancelButton = (Rectangle){panel.x + panel.width - 122.0f, panel.y + panel.height - 58.0f, 94.0f, 38.0f};
     layout.closeButton = (Rectangle){panel.x + panel.width - 42.0f, panel.y + 14.0f, 24.0f, 24.0f};
@@ -929,6 +1013,7 @@ void MainMenuSetMultiplayerOpen(bool open)
 
 void MainMenuSetMultiplayerError(const char *message)
 {
+    gInvalidInvite = false;
     snprintf(gMainMenuMultiplayerError, sizeof(gMainMenuMultiplayerError), "%s", message == NULL ? "" : message);
 }
 
@@ -1235,7 +1320,7 @@ static void DrawMultiplayerPopup(void)
                                       ? MultiplayerRelayAddressHelpText()
                                       : (joinMode
                                              ? loc("For another machine, use host LAN IP (not 127.0.0.1).")
-                                             : loc("Optional: add a room code to use a relay such as Render."));
+                                             : loc("Enter a relay address to share an invite."));
 
     if (!gMainMenuMultiplayerOpen)
     {
@@ -1295,7 +1380,7 @@ static void DrawMultiplayerPopup(void)
                   bodyColor);
     DrawUiText(addressHelpText,
                layout.panel.x + 26.0f,
-               layout.hostAddressField.y + layout.hostAddressField.height + 12.0f,
+               layout.hostAddressField.y + layout.hostAddressField.height + 6.0f,
                15,
                bodyColor);
 
@@ -1318,28 +1403,26 @@ static void DrawMultiplayerPopup(void)
                   textColor,
                   bodyColor);
 
-    DrawUiText(loc("Click a field and type."), layout.panel.x + 26.0f, layout.confirmButton.y - 58.0f, 16, bodyColor);
+    DrawMenuButton(layout.inviteButton,
+                   joinMode ? loc("Paste Invite") : (GetTime() < gInviteCopiedUntil ? loc("Copied!") : loc("Copy Invite")),
+                   sectionFill, borderColor, textColor, false);
+    if (!joinMode)
+    {
+        DrawMenuButton(layout.generateButton, loc("New Code"), sectionFill, borderColor, textColor, false);
+    }
+    const float statusY = layout.confirmButton.y - 48.0f;
     if (gMainMenuMultiplayerError[0] != '\0')
     {
-        DrawUiText(gMainMenuMultiplayerError, layout.panel.x + 26.0f, layout.confirmButton.y - 34.0f, 16, (Color){171, 82, 54, 255});
-        if (joinMode)
+        DrawUiText(gMainMenuMultiplayerError, layout.panel.x + 26.0f, statusY, 15, accentColor);
+        if (joinMode && !gInvalidInvite)
         {
             joinDiagnosis = MultiplayerJoinDiagnosis(gMainMenuMultiplayerError);
-            DrawUiText(joinDiagnosis, layout.panel.x + 26.0f, layout.confirmButton.y - 14.0f, 15, bodyColor);
-            DrawUiText(loc("Quick checks:"), layout.panel.x + 26.0f, layout.confirmButton.y + 4.0f, 15, bodyColor);
-            if (relayMode)
-            {
-                DrawUiText(loc("1) Use the same room code on both sides."), layout.panel.x + 34.0f, layout.confirmButton.y + 20.0f, 14, bodyColor);
-                DrawUiText(loc("2) Use the relay hostname, not a LAN IP."), layout.panel.x + 34.0f, layout.confirmButton.y + 36.0f, 14, bodyColor);
-                DrawUiText(loc("3) Render usually needs port 443."), layout.panel.x + 34.0f, layout.confirmButton.y + 52.0f, 14, bodyColor);
-            }
-            else
-            {
-                DrawUiText(loc("1) Host clicked Open Lobby."), layout.panel.x + 34.0f, layout.confirmButton.y + 20.0f, 14, bodyColor);
-                DrawUiText(loc("2) Use host LAN IP on same network."), layout.panel.x + 34.0f, layout.confirmButton.y + 36.0f, 14, bodyColor);
-                DrawUiText(loc("3) Allow app through host firewall."), layout.panel.x + 34.0f, layout.confirmButton.y + 52.0f, 14, bodyColor);
-            }
+            DrawUiText(joinDiagnosis, layout.panel.x + 26.0f, statusY + 21.0f, 14, bodyColor);
         }
+    }
+    else
+    {
+        DrawUiText(loc("Leave the room empty for LAN play."), layout.panel.x + 26.0f, statusY, 15, bodyColor);
     }
 
     DrawMenuButton(layout.confirmButton,
@@ -1397,6 +1480,10 @@ static void DrawTextField(Rectangle bounds, const char *label, const char *value
     DrawRectangleRounded((Rectangle){bounds.x + 4.0f, bounds.y + 6.0f, bounds.width, bounds.height}, 0.16f, 8, Fade(BLACK, 0.12f));
     DrawRectangleRounded(bounds, 0.16f, 8, active ? ColorBrightness(fill, 0.05f) : fill);
     DrawRectangleLinesEx(bounds, 2.0f, active ? ColorBrightness(border, 0.12f) : border);
+    while (shownText[0] && MeasureUiText(shownText, 20) > bounds.width - 24.0f)
+    {
+        ++shownText;
+    }
     DrawUiText(shownText, bounds.x + 12.0f, bounds.y + bounds.height * 0.5f - 10.0f, 20, showCaret ? textColor : shownColor);
 }
 
@@ -1485,6 +1572,17 @@ static void HandleMultiplayerKeyboardInput(void)
     if (!gMainMenuMultiplayerOpen)
     {
         return;
+    }
+
+    if (gMainMenuMultiplayerMode == MAIN_MENU_MULTIPLAYER_JOIN &&
+        (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) && IsKeyPressed(KEY_V))
+    {
+        const char *text = GetClipboardText();
+        if (text && strncmp(text, "soc://", 6) == 0)
+        {
+            PasteRelayInvite(text);
+            return;
+        }
     }
 
     if (IsKeyPressed(KEY_TAB))
@@ -1853,12 +1951,12 @@ static const char *MultiplayerJoinDiagnosis(const char *errorMessage)
 
 static const char *MultiplayerRelayAddressPlaceholder(void)
 {
-    return "wss://your-service.onrender.com";
+    return "relay.example.com";
 }
 
 static const char *MultiplayerRelayAddressHelpText(void)
 {
-    return loc("Paste the relay hostname or a ws:// / wss:// URL. Render usually uses port 443.");
+    return loc("Enter a relay hostname or paste a WebSocket URL.");
 }
 
 static void TrimMultiplayerHostAddress(void)

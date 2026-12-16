@@ -2006,17 +2006,10 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
     case NETPLAY_EVENT_CONNECTED:
         if (session->isHost && session->relayTransport)
         {
-            const enum PlayerType remotePlayer = assign_remote_player_to_peer(session, 0);
-
-            session->connectionStatus = MATCH_CONNECTION_CONNECTED;
-            session->ready = true;
+            /* The relay accepts a host before it has paired a client. */
+            session->connectionStatus = MATCH_CONNECTION_WAITING_FOR_PLAYER;
+            session->ready = false;
             clear_connection_error(session);
-            debugLog("NET",
-                     "relay host connected (local=%d remote=%d)",
-                     (int)session->localPlayer,
-                     (int)remotePlayer);
-            uiShowCenteredStatus(loc("Remote player connected."), UI_NOTIFICATION_POSITIVE);
-            sync_state_to_connected_peer(session, 0, remotePlayer);
         }
         else
         {
@@ -2399,6 +2392,15 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
             set_connection_error(session, "incompatible protocol version");
             session->connectionStatus = MATCH_CONNECTION_ERROR;
             uiShowCenteredWarning(loc("Version mismatch with peer."));
+        }
+        else if (session->isHost && session->relayTransport &&
+                 session->connectionStatus == MATCH_CONNECTION_WAITING_FOR_PLAYER)
+        {
+            const enum PlayerType remotePlayer = assign_remote_player_to_peer(session, 0);
+            session->connectionStatus = MATCH_CONNECTION_CONNECTED;
+            session->ready = true;
+            uiShowCenteredStatus(loc("Remote player connected."), UI_NOTIFICATION_POSITIVE);
+            sync_state_to_connected_peer(session, 0, remotePlayer);
         }
         break;
 
