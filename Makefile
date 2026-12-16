@@ -73,6 +73,10 @@ relay-server: $(RELAY_SERVER_TARGET)
 package-windows: $(TARGET)
 	powershell -ExecutionPolicy Bypass -File scripts/package_windows.ps1
 
+.PHONY: package-linux
+package-linux:
+	bash scripts/package_linux.sh "$(VERSION)"
+
 package-macos: $(TARGET)
 	bash scripts/package_macos.sh
 

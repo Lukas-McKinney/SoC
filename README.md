@@ -312,7 +312,20 @@ At the time of the latest update, the suite passes:
 
 ## Share Build With Friends (Windows + macOS)
 
-You can package a friend-ready zip that does not require raylib to be installed on the target machine.
+Release packages include Raylib.
+
+### Linux package
+
+Download the Linux x86-64 archive and checksum from [Releases](https://github.com/Lukas-McKinney/SoC/releases). Use a desktop with X11 or XWayland, OpenGL 3.3 and OpenSSL 3. For v0.1.9, run these commands from your downloads folder.
+
+```bash
+sha256sum -c SoC-v0.1.9-linux-x86_64.sha256.txt
+tar -xzf SoC-v0.1.9-linux-x86_64.tar.gz
+cd SoC-v0.1.9-linux-x86_64
+./settlers
+```
+
+To build a package on Ubuntu, install `build-essential pkg-config libssl-dev curl` and run `make package-linux VERSION=dev`. The script downloads and verifies Raylib 5.5 and writes the archive and checksum to `dist/`.
 
 ### Windows package
 
