@@ -1460,9 +1460,13 @@ void DrawDevelopmentCardDrawAnimation(const struct Map *map)
         currentCard.width * 0.52f,
         currentCard.height * 0.12f,
         Fade((Color){196, 167, 99, 255}, 0.16f * alpha));
+    const Vector2 glowCenter = {currentCard.x + currentCard.width * 0.5f, currentCard.y + currentCard.height * 0.40f};
     DrawCircleGradient(
-        (int)(currentCard.x + currentCard.width * 0.5f),
-        (int)(currentCard.y + currentCard.height * 0.40f),
+#if RAYLIB_VERSION_MAJOR >= 6
+        glowCenter,
+#else
+        (int)glowCenter.x, (int)glowCenter.y,
+#endif
         currentCard.width * 0.48f,
         Fade((Color){255, 244, 206, 255}, 0.18f * alpha),
         BLANK);

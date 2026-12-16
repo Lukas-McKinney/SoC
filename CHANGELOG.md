@@ -2,7 +2,7 @@
 
 This changelog summarizes user-visible changes from `v0.1.5` to the current `HEAD`.
 
-## v0.1.9
+## v0.1.10
 
 - Added Linux x86-64 releases alongside Windows and macOS.
 - Added six-character room codes and copy/paste invitations for relay games.

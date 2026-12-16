@@ -316,12 +316,12 @@ Release packages include Raylib.
 
 ### Linux package
 
-Download the Linux x86-64 archive and checksum from [Releases](https://github.com/Lukas-McKinney/SoC/releases). Use a desktop with X11 or XWayland, OpenGL 3.3 and OpenSSL 3. For v0.1.9, run these commands from your downloads folder.
+Download the Linux x86-64 archive and checksum from [Releases](https://github.com/Lukas-McKinney/SoC/releases). Use a desktop with X11 or XWayland, OpenGL 3.3 and OpenSSL 3. For v0.1.10, run these commands from your downloads folder.
 
 ```bash
-sha256sum -c SoC-v0.1.9-linux-x86_64.sha256.txt
-tar -xzf SoC-v0.1.9-linux-x86_64.tar.gz
-cd SoC-v0.1.9-linux-x86_64
+sha256sum -c SoC-v0.1.10-linux-x86_64.sha256.txt
+tar -xzf SoC-v0.1.10-linux-x86_64.tar.gz
+cd SoC-v0.1.10-linux-x86_64
 ./settlers
 ```
 
