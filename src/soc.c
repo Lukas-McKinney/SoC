@@ -117,6 +117,7 @@ int main(int argc, char **argv)
     const char *labels[SLOT_COUNT] = {0};
     bool available[SLOT_COUNT] = {0};
     uint32_t savedHash = 0;
+    struct TradeMarket savedMarket = {0};
     bool hasLocalLobbyConfig = false;
     struct MainMenuLobbyConfig localLobbyConfig;
     enum AiDifficulty aiDifficulty = MainMenuGetAiDifficulty();
@@ -213,6 +214,7 @@ int main(int argc, char **argv)
                             aiDifficulty = localLobbyConfig.aiDifficulty;
                             hasLocalLobbyConfig = true;
                             savedHash = session.stateHash;
+                            savedMarket = session.market;
                             aiResetController();
                             appScreen = APP_SCREEN_GAME;
                             pickerOpen = false;
@@ -247,6 +249,7 @@ int main(int argc, char **argv)
                 ConfigureLocalMatch(&session, &localLobbyConfig);
                 matchSessionRefreshStateHash(&session);
                 savedHash = session.stateHash;
+                savedMarket = session.market;
                 aiResetController();
                 uiResetForNewGame();
                 uiBeginMatch();
@@ -444,7 +447,7 @@ int main(int argc, char **argv)
                 uiShowCenteredStatus(TextFormat("Board copied: %s", code), UI_NOTIFICATION_POSITIVE);
             }
             updateUiState(&session.map);
-            if (!matchSessionIsNetplay(&session))
+            if (!matchSessionIsNetplay(&session) && !session.market.active)
             {
                 const enum PlayerType before = session.map.currentPlayer;
                 const bool rolled = session.map.rolledThisTurn;
@@ -462,12 +465,17 @@ int main(int argc, char **argv)
             const bool aiControlledDecision = matchSessionShouldRunAi(&session) && aiControlsActiveDecision(&session.map);
             const bool localControlledDecision = matchSessionLocalCanActOnCurrentDecision(&session);
             // Dice resolution and inactivity can change the decision owner this frame.
-            const bool controls = !chatting && turnControlsHandlePanel(&session);
-            if (!controls && !chatting && !uiNeedsHandoff(&session))
+            const bool negotiating = session.market.active && tradeViewer(&session) != PLAYER_NONE;
+            const bool controls = !negotiating && !chatting && turnControlsHandlePanel(&session);
+            if (!negotiating && !controls && !chatting && !uiNeedsHandoff(&session))
             {
                 HandleBoardCameraInput(&session.map);
             }
-            if (controls || chatting || uiNeedsHandoff(&session) || turnControlsUpdate(&session, GetTime()))
+            if (negotiating && !chatting && !uiNeedsHandoff(&session))
+            {
+                tradeUiInput(&session);
+            }
+            else if (controls || chatting || uiNeedsHandoff(&session) || turnControlsUpdate(&session, GetTime()))
             {
                 // Suppress gameplay shortcuts until the next player accepts.
             }
@@ -572,6 +580,7 @@ int main(int argc, char **argv)
                 ConfigureLocalMatch(&session, &localLobbyConfig);
                 matchSessionRefreshStateHash(&session);
                 savedHash = session.stateHash;
+                savedMarket = session.market;
                 aiResetController();
                 uiResetForNewGame();
                 uiBeginMatch();
@@ -606,13 +615,15 @@ int main(int argc, char **argv)
                         uiShowCenteredWarning(uiIsDiceRolling() ? "Finish rolling before saving." : "Could not save game.");
                     }
                 }
-                if (!uiIsDiceRolling() && session.stateHash != savedHash)
+                if (!uiIsDiceRolling() && (session.stateHash != savedHash ||
+                    memcmp(&savedMarket, &session.market, sizeof(savedMarket))))
                 {
                     if (!localSaveWrite(&session, SavePath(AUTOMATIC)))
                     {
                         uiShowCenteredWarning("Autosave failed. Check storage and press F5 to save.");
                     }
                     savedHash = session.stateHash;
+                    savedMarket = session.market;
                 }
             }
         }
@@ -637,7 +648,7 @@ int main(int argc, char **argv)
         else
         {
             DrawMap(&session.map);
-            if (turnControlsOpen() && !uiNeedsHandoff(&session))
+            if (!session.market.active && turnControlsOpen() && !uiNeedsHandoff(&session))
             {
                 turnControlsDraw();
             }

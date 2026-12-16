@@ -8,6 +8,10 @@ Press **F5** to save a local game. Choose **Continue game** or press **F6** on t
 
 Press **F1** during play to change the Build, player trade, water trade and roll shortcuts. Click a shortcut and press a letter. If the letter is already assigned, the two shortcuts swap. The alternate keys **1**, **2**, **3** and **Enter** stay available. Press F1 or Esc to save and close.
 
+After rolling, open **Player Trade** with **T**. Choose **Everyone** or one player, set quantities with a preset and check your projected hand. Recipients can accept, decline or edit the terms to counter. The proposer picks one response or cancels. In hotseat play, pass the device to each invited player and then back to the proposer.
+
+Select resources under **My wish list** to share what you need. **History** shows everyone's wishes and the last eight completed exchanges, including bank trades. **Water Trade** (**W**) compares the rates available at your ports and previews the resulting hand.
+
 Automatic rolls are off by default. When enabled, they wait one second and leave the roll to you if you can play a Knight. End-turn reminders appear after 20 seconds of inactivity when you can end your turn. Click a reminder to dismiss it for that turn, or disable reminders in F1.
 
 Hover over a Build card for missing resources and over an invalid site for placement restrictions.

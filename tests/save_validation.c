@@ -92,6 +92,13 @@ int main(void)
     round_trip(&session);
     assert(gameHasFreeRoadPlacements(map) && gameCanEndTurn(map) == couldEnd);
     map->freeRoadPlacementsRemaining = 0;
+    assert(tradeSubmit(&session, (struct TradeCommand){.operation = TRADE_WISH, .target = 3}));
+    assert(tradeSubmit(&session, (struct TradeCommand){.operation = TRADE_POST, .target = PLAYER_BLUE,
+                                                      .terms = {RESOURCE_WOOD, RESOURCE_WHEAT, 1, 1}}));
+    round_trip(&session);
+    assert(session.market.active && tradeViewer(&session) == PLAYER_BLUE);
+    assert(session.market.wishes[PLAYER_RED] == 3);
+    tradeCancel(&session);
     uiSetPlayerTradeMenuOpen(true);
     gPlayerTradeTarget = PLAYER_BLUE;
     gPlayerTradeGiveAmount = 2;

@@ -178,6 +178,43 @@ static bool test_room_recovery(void)
     ASSERT_TRUE(matchSessionStartNetplayMatch(&host));
     ASSERT_TRUE(wait_for_sessions_to_sync(&host, &client, kPumpTimeoutMs, match_started_and_synced));
     host.map.phase = GAME_PHASE_PLAY;
+    host.map.currentPlayer = PLAYER_BLUE;
+    host.map.rolledThisTurn = true;
+    host.map.players[PLAYER_BLUE].resources[RESOURCE_WOOD] = 2;
+    host.map.players[PLAYER_RED].resources[RESOURCE_CLAY] = 3;
+    matchSessionRefreshStateHash(&host);
+    ASSERT_TRUE(matchSessionBroadcastState(&host));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+    struct TradeCommand post = {.operation = TRADE_POST, .target = PLAYER_RED,
+                                .terms = {RESOURCE_WOOD, RESOURCE_CLAY, 1, 1}};
+    ASSERT_TRUE(tradeSubmit(&host, post));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+    ASSERT_TRUE(client.market.active);
+    ASSERT_TRUE(tradeSubmit(&client, (struct TradeCommand){.operation = TRADE_REPLY, .terms = post.terms}));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+    ASSERT_TRUE(tradeSubmit(&host, (struct TradeCommand){.operation = TRADE_SELECT, .revision = 1, .target = PLAYER_RED}));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+    ASSERT_EQ_INT(host.stateHash, client.stateHash);
+    ASSERT_EQ_INT(1, client.market.count);
+    ASSERT_EQ_INT(1, client.map.players[PLAYER_BLUE].resources[RESOURCE_WOOD]);
+    host.map.currentPlayer = PLAYER_RED;
+    matchSessionRefreshStateHash(&host);
+    ASSERT_TRUE(matchSessionBroadcastState(&host));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+    ASSERT_TRUE(tradeSubmit(&client, (struct TradeCommand){.operation = TRADE_POST, .target = PLAYER_BLUE,
+                                                          .terms = {RESOURCE_CLAY, RESOURCE_WOOD, 1, 1}}));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+    ASSERT_EQ_INT(PLAYER_RED, host.market.owner);
+    ASSERT_TRUE(tradeSubmit(&host, (struct TradeCommand){.operation = TRADE_REPLY,
+                                                        .terms = {RESOURCE_CLAY, RESOURCE_WOOD, 2, 1}}));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+    ASSERT_EQ_INT(2, client.market.replies[PLAYER_BLUE].terms.giveCount);
+    ASSERT_TRUE(tradeSubmit(&client, (struct TradeCommand){.operation = TRADE_SELECT, .revision = 1, .target = PLAYER_BLUE}));
+    ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+    ASSERT_EQ_INT(host.stateHash, client.stateHash);
+    ASSERT_EQ_INT(2, client.market.count);
+    host.map.currentPlayer = PLAYER_BLUE;
+    host.map.players[PLAYER_BLUE].resources[RESOURCE_WOOD] = 2;
     host.map.players[PLAYER_RED].resources[0] = 15;
     host.map.players[PLAYER_RED].developmentCards[0] = 7;
     host.map.discardRemaining[PLAYER_RED] = 7;
@@ -240,7 +277,12 @@ static bool test_room_recovery(void)
     for (int phase = 0; phase < 3; phase++)
     {
         host.map.discardRemaining[PLAYER_RED] = phase == 0 ? 7 : 0;
-        host.pendingTradeOfferActive = phase == 1;
+        if (phase == 1)
+        {
+            ASSERT_TRUE(tradeSubmit(&host, post));
+            ASSERT_TRUE(keep_sessions_connected_while_idle(&host, &client, 150));
+            ASSERT_TRUE(client.market.active);
+        }
         host.map.awaitingThiefVictimSelection = phase == 2;
         matchSessionRefreshStateHash(&host);
         netplayDestroy(client.netplay);
@@ -269,6 +311,7 @@ static bool test_room_recovery(void)
             matchSessionUpdate(&host);
         }
         ASSERT_FALSE(host.pendingTradeOfferActive);
+        ASSERT_FALSE(host.market.active);
         if (phase == 2)
         {
             host.room.takeoverAt[PLAYER_RED] = netplaySeconds() - 0.1;
@@ -280,6 +323,8 @@ static bool test_room_recovery(void)
         ASSERT_EQ_INT(PLAYER_RED, client.localPlayer);
         ASSERT_EQ_INT(MATCH_SEAT_REMOTE, host.seatAuthority[PLAYER_RED]);
         ASSERT_EQ_INT(15, client.map.players[PLAYER_RED].resources[0]);
+        ASSERT_FALSE(client.market.active);
+        ASSERT_EQ_INT(2, client.market.count);
     }
     char checkpoint[80];
     snprintf(checkpoint, sizeof(checkpoint), "test-host-%u-%llu.save", port, (unsigned long long)now_ms());
@@ -317,6 +362,7 @@ static bool test_room_recovery(void)
     ASSERT_FALSE(host.matchStarted);
     host.remotePeerForPlayer[PLAYER_RED] = -1;
     ASSERT_TRUE(matchSessionRestoreCheckpoint(&host, checkpoint));
+    ASSERT_EQ_INT(2, host.market.count);
     ASSERT_TRUE(host.layoutAvailable && host.layout.seed == layoutSeed);
     ASSERT_TRUE(host.privateRandom == savedRandom);
     ASSERT_EQ_INT(nextDie, gameRollDie(&host.privateRandom));

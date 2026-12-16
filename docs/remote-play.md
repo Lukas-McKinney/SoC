@@ -1,6 +1,6 @@
 # Private rooms in v0.3.0 development
 
-Use the same game release on each machine. This release speaks protocol 5. Upgrade the standalone relay as well to enable room collision detection.
+Use the same game release on each machine. This release speaks protocol 6. Upgrade the standalone relay as well to enable room collision detection.
 
 ## Host and join
 
@@ -43,5 +43,7 @@ relay.example.com {
 ```
 
 Replace the example domain. Verify the deployment with `curl --fail https://relay.example.com/healthz` and two clients using the domain on port 443. The game verifies the certificate and hostname. Use plain WebSockets only on trusted local networks, for example `127.0.0.1` on port 24680. The menu uses the port to select TLS, so use 443 for public invitations.
+
+The host checks each response against the offer ID, revision and both hands before completing a trade. Only invited players receive the offer. Each responder sees their own reply, and the proposer can compare all replies. The host processes all terms. Players share wish lists and the last eight completed deals. Declined and canceled offers stay out of history. Host checkpoints preserve the wish lists and history.
 
 Invite trusted players. A room code controls discovery. It does not authenticate the host or encrypt traffic end to end. Playing peers receive the full simulation for local prediction and resynchronization. Spectators receive public board updates, lobby metadata, and room chat. Their connection never receives the match initializer, gameplay snapshots, trade proposals or action results.

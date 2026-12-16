@@ -293,6 +293,10 @@ static void accept_join(struct MatchSession *session, int peer, const unsigned c
     netplayAllowGame(session->netplay, peer, true);
     matchSessionRefreshStateHash(session);
     sync_state_to_connected_peer(session, peer, player);
+    if (session->matchStarted)
+    {
+        tradeSync(session);
+    }
 }
 
 static void handle_room(struct MatchSession *session, const struct NetplayEvent *event)
@@ -303,6 +307,7 @@ static void handle_room(struct MatchSession *session, const struct NetplayEvent 
     struct MatchRoom *room = &session->room;
     if (!session->isHost)
     {
+        tradeReceive(session, PLAYER_NONE, data, size);
         if (data[0] == ROOM_CHAT && size == 129 && !room->muted)
         {
             snprintf(room->chat, sizeof(room->chat), "%.127s", (const char *)data + 1);
@@ -339,6 +344,7 @@ static void handle_room(struct MatchSession *session, const struct NetplayEvent 
         }
         return;
     }
+    tradeReceive(session, player, data, size);
     if (data[0] == ROOM_CHAT && size == 81)
     {
         relay_chat(session, player == PLAYER_NONE ? "Spectator" : room->names[player], (const char *)data + 1);

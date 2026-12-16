@@ -44,6 +44,105 @@ static bool test_ai_skips_monopoly_when_it_cannot_improve_position(void);
         }                                                                                                              \
     } while (0)
 
+static bool test_market(void)
+{
+    struct MatchSession s;
+    matchSessionInit(&s);
+    ASSERT_TRUE(setupMap(&s.map));
+    s.map.phase = GAME_PHASE_PLAY;
+    s.map.currentPlayer = PLAYER_RED;
+    s.map.rolledThisTurn = true;
+    for (int i = 0; i < MAX_PLAYERS; i++)
+    {
+        s.map.players[i].controlMode = PLAYER_CONTROL_HUMAN;
+        s.map.players[i].resources[RESOURCE_CLAY] = 2;
+    }
+    s.map.players[PLAYER_RED].resources[RESOURCE_WOOD] = 2;
+    struct TradeCommand offer = {.operation = TRADE_POST, .target = TRADE_ALL,
+                                 .terms = {RESOURCE_WOOD, RESOURCE_CLAY, 1, 1}};
+    ASSERT_TRUE(tradeApply(&s, PLAYER_RED, offer));
+    ASSERT_EQ_INT(PLAYER_BLUE, tradeViewer(&s));
+    struct TradeCommand reply = {.operation = TRADE_REPLY, .id = 1, .terms = offer.terms};
+    ASSERT_TRUE(tradeApply(&s, PLAYER_BLUE, reply));
+    ASSERT_TRUE(tradeApply(&s, PLAYER_GREEN, reply));
+    ASSERT_FALSE(tradeApply(&s, PLAYER_BLUE, reply));
+    reply.revision++;
+    reply.terms.receiveCount++;
+    ASSERT_TRUE(tradeApply(&s, PLAYER_BLUE, reply));
+    struct TradeMarket view;
+    tradeViewFor(&s.market, PLAYER_GREEN, &view);
+    ASSERT_EQ_INT(TRADE_NONE, view.replies[PLAYER_BLUE].status);
+    ASSERT_EQ_INT(0, view.replies[PLAYER_BLUE].terms.receiveCount);
+    struct TradeCommand select = {.operation = TRADE_SELECT, .id = 1, .revision = 1, .target = PLAYER_BLUE};
+    ASSERT_FALSE(tradeApply(&s, PLAYER_RED, select));
+    select.revision++;
+    s.map.players[PLAYER_BLUE].resources[RESOURCE_CLAY] = 1;
+    ASSERT_FALSE(tradeApply(&s, PLAYER_RED, select));
+    ASSERT_EQ_INT(2, s.map.players[PLAYER_RED].resources[RESOURCE_WOOD]);
+    s.map.players[PLAYER_BLUE].resources[RESOURCE_CLAY] = 2;
+    ASSERT_TRUE(tradeApply(&s, PLAYER_RED, select));
+    ASSERT_EQ_INT(4, s.map.players[PLAYER_RED].resources[RESOURCE_CLAY]);
+    ASSERT_EQ_INT(1, s.map.players[PLAYER_RED].resources[RESOURCE_WOOD]);
+    select.target = PLAYER_GREEN;
+    select.revision = 1;
+    ASSERT_FALSE(tradeApply(&s, PLAYER_RED, select));
+    ASSERT_FALSE(tradeApply(&s, PLAYER_RED, offer));
+    offer.target = PLAYER_BLUE;
+    offer.id = 1;
+    ASSERT_TRUE(tradeApply(&s, PLAYER_RED, offer));
+    tradeViewFor(&s.market, PLAYER_GREEN, &view);
+    ASSERT_FALSE(view.active);
+    ASSERT_EQ_INT(0, view.offer.giveCount);
+    ASSERT_FALSE(tradeApply(&s, PLAYER_BLUE, reply));
+    ASSERT_TRUE(tradeApply(&s, PLAYER_BLUE, (struct TradeCommand){.operation = TRADE_DECLINE, .id = 2}));
+    ASSERT_TRUE(tradeApply(&s, PLAYER_RED, (struct TradeCommand){.operation = TRADE_CANCEL, .id = 2}));
+    ASSERT_FALSE(s.market.active);
+    ASSERT_EQ_INT(1, s.market.count);
+    ASSERT_EQ_INT(2, s.market.history[0].terms.receiveCount);
+    return true;
+}
+
+static bool test_port_rates(void)
+{
+    struct Map map;
+    ASSERT_TRUE(setupMap(&map));
+    map.phase = GAME_PHASE_PLAY;
+    map.currentPlayer = PLAYER_RED;
+    map.rolledThisTurn = true;
+    int seen[5] = {0};
+    for (int tile = 0; tile < LAND_TILE_COUNT; tile++)
+    {
+        for (int i = 0; i < HEX_CORNERS; i++)
+        {
+            struct Corner *corner = &map.tiles[tile].corners[i];
+            struct Corner before = *corner;
+            corner->owner = PLAYER_RED;
+            corner->structure = STRUCTURE_TOWN;
+            for (int r = 0; r < 5; r++)
+            {
+                int rate = gameGetMaritimeTradeRate(&map, r);
+                ASSERT_TRUE(rate >= 2 && rate <= 4);
+                seen[r] |= 1 << rate;
+                int receive = (r + 1) % 5;
+                map.players[PLAYER_RED].resources[r] = rate;
+                map.players[PLAYER_RED].resources[receive] = 0;
+                map.players[PLAYER_BLUE].resources[receive] = 19;
+                ASSERT_FALSE(gameTryTradeMaritime(&map, r, 1, receive));
+                map.players[PLAYER_BLUE].resources[receive] = 0;
+                ASSERT_TRUE(gameTryTradeMaritime(&map, r, 1, receive));
+                ASSERT_EQ_INT(0, map.players[PLAYER_RED].resources[r]);
+                ASSERT_EQ_INT(1, map.players[PLAYER_RED].resources[receive]);
+            }
+            *corner = before;
+        }
+    }
+    for (int r = 0; r < 5; r++)
+    {
+        ASSERT_EQ_INT(28, seen[r]);
+    }
+    return true;
+}
+
 int main(void)
 {
     const struct
@@ -51,6 +150,8 @@ int main(void)
         const char *name;
         bool (*fn)(void);
     } tests[] = {
+        {"competing replies, revisions, privacy and cancellation", test_market},
+        {"all port rates and empty bank", test_port_rates},
         {"declining a pending trade leaves resources unchanged", test_declining_pending_trade_does_not_transfer_resources},
         {"authoritative snapshot restores local discard control after rejoin", test_authoritative_snapshot_restores_local_discard_control_after_rejoin},
         {"lobby state clears started flag until fresh match sync", test_lobby_state_clears_started_flag_until_fresh_match_sync},

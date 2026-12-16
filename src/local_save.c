@@ -21,13 +21,14 @@ struct LocalSave
     int32_t target, give, receive, giveCount, receiveCount;
     int32_t discard[5];
     unsigned char snapshot[sizeof(struct Map) + 32];
+    _Alignas(8) struct TradeMarket market;
 };
 
-static uint32_t checksum(const struct LocalSave *save)
+static uint32_t checksum(const struct LocalSave *save, size_t length)
 {
     const unsigned char *data = (const unsigned char *)save;
     uint32_t hash = 2166136261u;
-    for (size_t i = offsetof(struct LocalSave, savedAt); i < sizeof(*save); i++)
+    for (size_t i = offsetof(struct LocalSave, savedAt); i < length; i++)
     {
         hash = (hash ^ data[i]) * 16777619u;
     }
@@ -105,17 +106,21 @@ static bool read_save(const char *path, struct LocalSave *save, struct Map *map)
     {
         return false;
     }
-    bool exact = fread(save, sizeof(*save), 1, file) == 1 && fgetc(file) == EOF && !ferror(file);
+    memset(save, 0, sizeof(*save));
+    size_t length = fread(save, 1, sizeof(*save), file);
+    bool exact = ((save->version == 1 && length == offsetof(struct LocalSave, market)) ||
+                  (save->version == 2 && length == sizeof(*save))) && fgetc(file) == EOF && !ferror(file);
     fclose(file);
-    bool valid = exact && !memcmp(save->magic, "SoCLocal", 8) && save->version == 1 &&
-           save->checksum == checksum(save) && save->generator == BOARD_GENERATOR_VERSION &&
+    bool valid = exact && !memcmp(save->magic, "SoCLocal", 8) && tradeMarketValid(&save->market) &&
+           save->checksum == checksum(save, length) && save->generator == BOARD_GENERATOR_VERSION &&
            save->turn && save->preset >= BOARD_CLASSIC && save->preset <= BOARD_BALANCED &&
            save->localPlayer >= PLAYER_NONE && save->localPlayer <= PLAYER_BLACK &&
            (!save->tradeOpen || (save->target >= PLAYER_NONE && save->target <= PLAYER_BLACK &&
              save->give >= 0 && save->give < 5 && save->receive >= 0 && save->receive < 5 &&
-             save->giveCount >= 1 && save->giveCount <= 19 && save->receiveCount >= 1 && save->receiveCount <= 9)) &&
+             save->giveCount >= 1 && save->giveCount <= 19 && save->receiveCount >= 1 && save->receiveCount <= 19)) &&
            mapSnapshotSerializedSize() <= sizeof(save->snapshot) &&
-           mapDeserializeSnapshot(map, save->snapshot, mapSnapshotSerializedSize()) && valid_map(map);
+           mapDeserializeSnapshot(map, save->snapshot, mapSnapshotSerializedSize()) && valid_map(map) &&
+           (!save->market.active || save->market.owner == map->currentPlayer);
     if (!valid)
     {
         return false;
@@ -149,12 +154,12 @@ bool localSaveWrite(const struct MatchSession *session, const char *path)
         return false;
     }
     struct LocalSave save = {
-        .magic = "SoCLocal", .version = 1, .savedAt = time(NULL),
+        .magic = "SoCLocal", .version = 2, .market = session->market, .savedAt = time(NULL),
         .turn = session->localTurn, .random = session->privateRandom,
         .seed = session->layout.seed, .preset = session->layout.preset,
         .generator = BOARD_GENERATOR_VERSION, .fallback = session->layout.usedFallback,
         .fixedLayout = session->fixedLayout, .localPlayer = session->localPlayer,
-        .buildOpen = uiIsBuildPanelOpen(), .tradeOpen = uiIsPlayerTradeMenuOpen(),
+        .buildOpen = uiIsBuildPanelOpen(), .tradeOpen = !session->market.active && uiIsPlayerTradeMenuOpen(),
         .target = gPlayerTradeTarget, .give = gPlayerTradeGiveResource, .receive = gPlayerTradeReceiveResource,
         .giveCount = gPlayerTradeGiveAmount, .receiveCount = gPlayerTradeReceiveAmount
     };
@@ -170,11 +175,13 @@ bool localSaveWrite(const struct MatchSession *session, const char *path)
     {
         return false;
     }
-    save.checksum = checksum(&save);
+    save.checksum = checksum(&save, sizeof(save));
     struct LocalSave previous;
     struct Map map;
     if (read_save(path, &previous, &map))
     {
+        previous.version = 2;
+        previous.checksum = checksum(&previous, sizeof(previous));
         char backup[1150];
         if (snprintf(backup, sizeof(backup), "%s.bak", path) >= (int)sizeof(backup) ||
             !saveFileReplace(backup, &previous, sizeof(previous), validate_local_file))
@@ -227,6 +234,7 @@ bool localSaveLoad(struct MatchSession *session, const char *path)
         matchSessionConfigureSinglePlayer(session, save.localPlayer);
     }
     session->map = map;
+    session->market = save.market;
     session->privateRandom = save.random;
     session->localTurn = save.turn;
     session->layout = (struct BoardLayout){save.seed, save.preset, save.fallback};

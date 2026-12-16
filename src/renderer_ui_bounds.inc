@@ -73,7 +73,7 @@ Rectangle GetGameLogBackToTopButtonBounds(void)
 Rectangle GetTradeModalBounds(void)
 {
     const float panelWidth = 460.0f;
-    const float panelHeight = 380.0f;
+    const float panelHeight = 396.0f;
     return (Rectangle){(float)GetScreenWidth() * 0.5f - panelWidth * 0.5f, (float)GetScreenHeight() * 0.5f - panelHeight * 0.5f, panelWidth, panelHeight};
 }
 
@@ -121,8 +121,8 @@ Rectangle GetSettingsMultiplayerPanelBounds(void)
 
 Rectangle GetPlayerTradeModalBounds(void)
 {
-    const float panelWidth = 440.0f;
-    const float panelHeight = 430.0f;
+    const float panelWidth = 502.0f;
+    const float panelHeight = 608.0f;
     return (Rectangle){(float)GetScreenWidth() * 0.5f - panelWidth * 0.5f, (float)GetScreenHeight() * 0.5f - panelHeight * 0.5f, panelWidth, panelHeight};
 }
 

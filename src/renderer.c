@@ -74,7 +74,6 @@ void HandleMapInput(struct MatchSession *session)
     const Rectangle tradeButton = GetTradeButtonBounds();
     const Rectangle playerTradeButton = GetPlayerTradeButtonBounds();
     const Rectangle tradeModal = GetTradeModalBounds();
-    const Rectangle playerTradeModal = GetPlayerTradeModalBounds();
     const Rectangle settingsButton = GetSettingsButtonBounds();
     const Rectangle settingsModalTarget = GetSettingsModalBounds();
     const Rectangle gameLogPanel = GetGameLogBounds();
@@ -759,135 +758,9 @@ void HandleMapInput(struct MatchSession *session)
         }
     }
 
-    if (uiGetPlayerTradeMenuOpenAmount() > 0.98f && map->phase == GAME_PHASE_PLAY && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    if (uiIsPlayerTradeMenuOpen() && uiGetPlayerTradeMenuOpenAmount() > 0.98f && tradeUiInput(session))
     {
-        NormalizePlayerTradeSelection(map);
-        Rectangle closeButton = {playerTradeModal.x + playerTradeModal.width - 42.0f, playerTradeModal.y + 12.0f, 28.0f, 28.0f};
-        if (!CheckCollisionPointRec(mouse, playerTradeModal))
-        {
-            uiSetPlayerTradeMenuOpen(false);
-            return;
-        }
-        if (CheckCollisionPointRec(mouse, closeButton))
-        {
-            uiSetPlayerTradeMenuOpen(false);
-            return;
-        }
-
-        int playerSlot = 0;
-        for (int i = 0; i < MAX_PLAYERS; i++)
-        {
-            enum PlayerType candidate = (enum PlayerType)i;
-            if (candidate == map->currentPlayer ||
-                !gameIsPlayerActive(map, candidate))
-            {
-                continue;
-            }
-
-            Rectangle playerOption = {playerTradeModal.x + 24.0f + playerSlot * 130.0f, playerTradeModal.y + 74.0f, 116.0f, 32.0f};
-            if (CheckCollisionPointRec(mouse, playerOption))
-            {
-                gPlayerTradeTarget = candidate;
-                NormalizePlayerTradeSelection(map);
-                return;
-            }
-            playerSlot++;
-        }
-
-        for (int i = 0; i < 5; i++)
-        {
-            Rectangle giveOption = {playerTradeModal.x + 24.0f, playerTradeModal.y + 160.0f + i * 28.0f, 180.0f, 22.0f};
-            Rectangle receiveOption = {playerTradeModal.x + 232.0f, playerTradeModal.y + 160.0f + i * 28.0f, 180.0f, 22.0f};
-            if (CheckCollisionPointRec(mouse, giveOption) &&
-                map->players[map->currentPlayer].resources[i] > 0)
-            {
-                gPlayerTradeGiveResource = i;
-                NormalizePlayerTradeSelection(map);
-                return;
-            }
-            if (CheckCollisionPointRec(mouse, receiveOption) &&
-                i != gPlayerTradeGiveResource)
-            {
-                gPlayerTradeReceiveResource = i;
-                NormalizePlayerTradeSelection(map);
-                return;
-            }
-        }
-
-        Rectangle giveMinus = {playerTradeModal.x + 24.0f, playerTradeModal.y + 326.0f, 28.0f, 28.0f};
-        Rectangle givePlus = {playerTradeModal.x + 176.0f, playerTradeModal.y + 326.0f, 28.0f, 28.0f};
-        Rectangle receiveMinus = {playerTradeModal.x + 232.0f, playerTradeModal.y + 326.0f, 28.0f, 28.0f};
-        Rectangle receivePlus = {playerTradeModal.x + 384.0f, playerTradeModal.y + 326.0f, 28.0f, 28.0f};
-        if (CheckCollisionPointRec(mouse, giveMinus) && gPlayerTradeGiveAmount > 1)
-        {
-            gPlayerTradeGiveAmount--;
-            return;
-        }
-        if (CheckCollisionPointRec(mouse, givePlus) && gPlayerTradeGiveAmount < map->players[map->currentPlayer].resources[gPlayerTradeGiveResource])
-        {
-            gPlayerTradeGiveAmount++;
-            return;
-        }
-        if (CheckCollisionPointRec(mouse, receiveMinus) && gPlayerTradeReceiveAmount > 1)
-        {
-            gPlayerTradeReceiveAmount--;
-            return;
-        }
-        if (CheckCollisionPointRec(mouse, receivePlus) && gPlayerTradeReceiveAmount < 9)
-        {
-            gPlayerTradeReceiveAmount++;
-            return;
-        }
-
-        Rectangle confirmButton = {playerTradeModal.x + 54.0f, playerTradeModal.y + playerTradeModal.height - 48.0f, 332.0f, 34.0f};
-        if (CheckCollisionPointRec(mouse, confirmButton))
-        {
-            const enum ResourceType give = (enum ResourceType)gPlayerTradeGiveResource;
-            const enum ResourceType receive = (enum ResourceType)gPlayerTradeReceiveResource;
-            const bool targetIsAi = playerControlModeIsAi(map->players[gPlayerTradeTarget].controlMode);
-
-            // Even a declined offer reveals the other player's decision.
-            session->placementUndoAvailable = false;
-            if (targetIsAi)
-            {
-                if (aiShouldAcceptPlayerTradeOffer(map, gPlayerTradeTarget, give, gPlayerTradeGiveAmount, receive, gPlayerTradeReceiveAmount) &&
-                    matchSessionSubmitAction(session,
-                                             &(struct GameAction){
-                                                 .type = GAME_ACTION_TRADE_WITH_PLAYER,
-                                                 .player = gPlayerTradeTarget,
-                                                 .resourceA = give,
-                                                 .resourceB = receive,
-                                                 .amountA = gPlayerTradeGiveAmount,
-                                                 .amountB = gPlayerTradeReceiveAmount},
-                                             &actionContext,
-                                             NULL))
-                {
-                    uiShowCenteredStatus(TextFormat(loc("%s accepts your trade."), PlayerNameLabel(gPlayerTradeTarget)), UI_NOTIFICATION_POSITIVE);
-                }
-                else
-                {
-                    uiShowCenteredStatus(TextFormat(loc("%s declines the trade."), PlayerNameLabel(gPlayerTradeTarget)), UI_NOTIFICATION_NEGATIVE);
-                }
-                uiSetPlayerTradeMenuOpen(false);
-                return;
-            }
-
-            if (matchSessionSubmitAction(session,
-                                         &(struct GameAction){
-                                             .type = GAME_ACTION_TRADE_WITH_PLAYER,
-                                             .player = gPlayerTradeTarget,
-                                             .resourceA = give,
-                                             .resourceB = receive,
-                                             .amountA = gPlayerTradeGiveAmount,
-                                             .amountB = gPlayerTradeReceiveAmount},
-                                         &actionContext,
-                                         NULL))
-            {
-                uiSetPlayerTradeMenuOpen(false);
-                return;
-            }
-            return;
-        }
+        return;
     }
 
     if (uiGetTradeMenuOpenAmount() > 0.01f || uiGetPlayerTradeMenuOpenAmount() > 0.01f)

@@ -8,7 +8,7 @@ int gTradeReceiveResource = RESOURCE_WHEAT;
 int gTradeAmount = 1;
 int gPlayerTradeGiveResource = RESOURCE_WOOD;
 int gPlayerTradeReceiveResource = RESOURCE_WHEAT;
-enum PlayerType gPlayerTradeTarget = PLAYER_BLUE;
+enum PlayerType gPlayerTradeTarget = PLAYER_NONE;
 int gPlayerTradeGiveAmount = 1;
 int gPlayerTradeReceiveAmount = 1;
 int gDiscardSelection[5] = {0};
@@ -35,7 +35,6 @@ static void CanonicalizeHoveredCorner(void);
 static void NormalizeMaritimeTradeSelection(const struct Map *map);
 static void NormalizePlayerTradeSelection(const struct Map *map);
 static enum PlayerType LocalHumanPlayer(const struct Map *map);
-static const char *PlayerNameLabel(enum PlayerType player);
 static bool HasAnyValidRoadPlacement(const struct Map *map, Vector2 origin, float radius);
 static bool CanOpenDevelopmentPlayOverlay(const struct Map *map, enum DevelopmentCardType type, Vector2 origin, float radius);
 
@@ -95,36 +94,9 @@ static void NormalizePlayerTradeSelection(const struct Map *map)
         return;
     }
 
-    if (gPlayerTradeTarget < PLAYER_RED ||
-        gPlayerTradeTarget > PLAYER_BLACK ||
-        gPlayerTradeTarget == map->currentPlayer ||
-        !gameIsPlayerActive(map, gPlayerTradeTarget))
+    if (gPlayerTradeTarget == map->currentPlayer || !gameIsPlayerActive(map, gPlayerTradeTarget))
     {
         gPlayerTradeTarget = PLAYER_NONE;
-        for (int player = PLAYER_RED; player <= PLAYER_BLACK; player++)
-        {
-            if (player != map->currentPlayer &&
-                gameIsPlayerActive(map, (enum PlayerType)player))
-            {
-                gPlayerTradeTarget = (enum PlayerType)player;
-                break;
-            }
-        }
-    }
-
-    int firstGiveResource = -1;
-    for (int resource = 0; resource < 5; resource++)
-    {
-        if (map->players[map->currentPlayer].resources[resource] > 0)
-        {
-            firstGiveResource = resource;
-            break;
-        }
-    }
-
-    if (firstGiveResource >= 0 && map->players[map->currentPlayer].resources[gPlayerTradeGiveResource] <= 0)
-    {
-        gPlayerTradeGiveResource = firstGiveResource;
     }
 
     if (gPlayerTradeReceiveResource == gPlayerTradeGiveResource)
@@ -139,15 +111,6 @@ static void NormalizePlayerTradeSelection(const struct Map *map)
         }
     }
 
-    if (map->players[map->currentPlayer].resources[gPlayerTradeGiveResource] > 0 &&
-        gPlayerTradeGiveAmount > map->players[map->currentPlayer].resources[gPlayerTradeGiveResource])
-    {
-        gPlayerTradeGiveAmount = map->players[map->currentPlayer].resources[gPlayerTradeGiveResource];
-    }
-    if (gPlayerTradeReceiveAmount > 9)
-    {
-        gPlayerTradeReceiveAmount = 9;
-    }
     if (gPlayerTradeGiveAmount < 1)
     {
         gPlayerTradeGiveAmount = 1;
@@ -192,11 +155,6 @@ static enum PlayerType LocalHumanPlayer(const struct Map *map)
     }
 
     return aiCount > 0 && humanCount == 1 ? humanPlayer : PLAYER_NONE;
-}
-
-static const char *PlayerNameLabel(enum PlayerType player)
-{
-    return locPlayerName(player);
 }
 
 static bool HasAnyValidRoadPlacement(const struct Map *map, Vector2 origin, float radius)

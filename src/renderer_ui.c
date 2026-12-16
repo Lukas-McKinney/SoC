@@ -571,150 +571,20 @@ void DrawTradeModal(const struct Map *map)
     DrawRectangleLinesEx(tradePlus, 1.5f, borderColor);
     DrawCenteredUiTextFitted("+", tradePlus, 24, 20, -1.0f, textColor);
 
+    const struct TradeTerms terms = {gTradeGiveResource, gTradeReceiveResource, rate * gTradeAmount, gTradeAmount};
+    if (canTrade)
+    {
+        tradeDrawPreview(&map->players[map->currentPlayer], terms,
+                         (Rectangle){panel.x + 12, panel.y + 309, panel.width - 24, 28}, textColor);
+    }
+    else if (isPlayable && gTradeGiveResource != gTradeReceiveResource && maxTradeAmount >= gTradeAmount)
+    {
+        DrawCenteredUiTextFitted("Bank has too few cards", (Rectangle){panel.x, panel.y + 309, panel.width, 28}, 16, 12, 0, textColor);
+    }
     DrawRectangleRounded(confirmButton, 0.16f, 8, canTrade ? (Color){171, 82, 54, 255} : UiDisabledFillColor());
     DrawRectangleLinesEx(confirmButton, 2.0f, canTrade ? borderColor : UiDisabledBorderColor());
     {
         const char *confirmLabel = TextFormat(loc("Trade %d %s for %d %s"), rate * gTradeAmount, ResourceName((enum ResourceType)gTradeGiveResource), gTradeAmount, ResourceName((enum ResourceType)gTradeReceiveResource));
-        DrawCenteredUiTextFitted(confirmLabel, confirmButton, 18, 12, 0.0f, canTrade ? RAYWHITE : disabledText);
-    }
-}
-
-void DrawPlayerTradeModal(const struct Map *map)
-{
-    const Rectangle targetPanel = GetPlayerTradeModalBounds();
-    const float openAmount = uiGetPlayerTradeMenuOpenAmount();
-    const float eased = openAmount * openAmount * (3.0f - 2.0f * openAmount);
-    const float scale = 0.88f + 0.12f * eased;
-    const Rectangle panel = {
-        targetPanel.x + targetPanel.width * (1.0f - scale) * 0.5f,
-        targetPanel.y + targetPanel.height * (1.0f - scale) * 0.5f,
-        targetPanel.width * scale,
-        targetPanel.height * scale};
-    const Rectangle closeButton = {panel.x + panel.width - 42.0f, panel.y + 12.0f, 28.0f, 28.0f};
-    const Rectangle confirmButton = {panel.x + 54.0f, panel.y + panel.height - 48.0f, 332.0f, 34.0f};
-    const Color panelColor = UiPanelColor();
-    const Color borderColor = UiPanelBorderColor();
-    const Color textColor = UiTextColor();
-    const Color mutedText = UiMutedTextColor();
-    const Color sectionFill = UiSectionFillColor();
-    const Color disabledFill = UiDisabledFillColor();
-    const Color disabledBorder = UiDisabledBorderColor();
-    const Color disabledText = UiDisabledTextColor();
-    const bool isPlayable = map->phase == GAME_PHASE_PLAY;
-    const bool canTrade = isPlayable &&
-                          gPlayerTradeGiveResource != gPlayerTradeReceiveResource &&
-                          map->players[map->currentPlayer].resources[gPlayerTradeGiveResource] >= gPlayerTradeGiveAmount;
-    const float alpha = eased;
-    const int maxGiveAmount = map->players[map->currentPlayer].resources[gPlayerTradeGiveResource] > 0 ? map->players[map->currentPlayer].resources[gPlayerTradeGiveResource] : 1;
-    const int maxReceiveAmount = 9;
-    const float giveFill = (float)gPlayerTradeGiveAmount / (float)maxGiveAmount;
-    const float receiveFill = (float)gPlayerTradeReceiveAmount / (float)maxReceiveAmount;
-
-    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.28f * alpha));
-    DrawPanelFrame(panel, 0.06f, 8.0f, 10.0f, 0.14f * alpha, Fade(panelColor, alpha), Fade(borderColor, alpha));
-    if (openAmount < 0.90f)
-    {
-        return;
-    }
-
-    DrawUiText(loc("Player Trade"), panel.x + 22.0f, panel.y + 16.0f, 26, Fade(textColor, alpha));
-    DrawModalCloseButton(closeButton, alpha, UiCloseButtonFillColor(), borderColor, textColor);
-
-    DrawUiText(loc("Trade With"), panel.x + 24.0f, panel.y + 48.0f, 18, Fade(mutedText, alpha));
-    int playerSlot = 0;
-    for (int i = 0; i < MAX_PLAYERS; i++)
-    {
-        const enum PlayerType candidate = (enum PlayerType)i;
-        if (candidate == map->currentPlayer ||
-            !gameIsPlayerActive(map, candidate))
-        {
-            continue;
-        }
-
-        const bool selected = candidate == gPlayerTradeTarget;
-        const Rectangle playerOption = {panel.x + 24.0f + playerSlot * 130.0f, panel.y + 74.0f, 116.0f, 32.0f};
-        DrawRectangleRounded(playerOption, 0.18f, 6, selected ? Fade(UiReadablePlayerColor(candidate), 0.95f) : sectionFill);
-        DrawRectangleLinesEx(playerOption, 1.5f, selected ? borderColor : UiDisabledBorderColor());
-        {
-            const char *label = PlayerName(candidate);
-            DrawCenteredUiTextFitted(label, playerOption, 16, 12, 0.0f, selected ? RAYWHITE : textColor);
-        }
-        playerSlot++;
-    }
-
-    DrawUiText(loc("You Give"), panel.x + 24.0f, panel.y + 132.0f, 18, Fade(mutedText, alpha));
-    DrawUiText(loc("You Receive"), panel.x + 232.0f, panel.y + 132.0f, 18, Fade(mutedText, alpha));
-    for (int i = 0; i < 5; i++)
-    {
-        const bool giveAvailable = map->players[map->currentPlayer].resources[i] > 0;
-        const bool giveSelected = i == gPlayerTradeGiveResource && giveAvailable;
-        const bool receiveAllowed = i != gPlayerTradeGiveResource;
-        const bool receiveSelected = i == gPlayerTradeReceiveResource && receiveAllowed;
-        const Rectangle giveOption = {panel.x + 24.0f, panel.y + 160.0f + i * 28.0f, 180.0f, 22.0f};
-        const Rectangle receiveOption = {panel.x + 232.0f, panel.y + 160.0f + i * 28.0f, 180.0f, 22.0f};
-        DrawRectangleRounded(giveOption, 0.18f, 6, giveSelected ? (Color){171, 82, 54, 255} : (giveAvailable ? sectionFill : disabledFill));
-        DrawRectangleLinesEx(giveOption, 1.5f, giveSelected ? borderColor : (giveAvailable ? borderColor : disabledBorder));
-        DrawLeftUiTextFitted(
-            TextFormat("%s  %d", ResourceName((enum ResourceType)i), map->players[map->currentPlayer].resources[i]),
-            giveOption,
-            10.0f,
-            14,
-            11,
-            0.0f,
-            giveSelected ? RAYWHITE : (giveAvailable ? textColor : disabledText));
-
-        DrawRectangleRounded(receiveOption, 0.18f, 6, receiveSelected ? (Color){171, 82, 54, 255} : (receiveAllowed ? sectionFill : disabledFill));
-        DrawRectangleLinesEx(receiveOption, 1.5f, receiveSelected ? borderColor : (receiveAllowed ? borderColor : disabledBorder));
-        DrawLeftUiTextFitted(
-            ResourceName((enum ResourceType)i),
-            receiveOption,
-            10.0f,
-            14,
-            11,
-            0.0f,
-            receiveSelected ? RAYWHITE : (receiveAllowed ? textColor : disabledText));
-    }
-
-    DrawUiText(loc("Your Amount"), panel.x + 24.0f, panel.y + 294.0f, 18, Fade(mutedText, alpha));
-    const Rectangle giveMinus = {panel.x + 24.0f, panel.y + 326.0f, 28.0f, 28.0f};
-    const Rectangle giveTrack = {panel.x + 68.0f, panel.y + 334.0f, 92.0f, 12.0f};
-    const Rectangle givePlus = {panel.x + 176.0f, panel.y + 326.0f, 28.0f, 28.0f};
-    DrawRectangleRounded(giveMinus, 0.22f, 6, UiDisabledFillColor());
-    DrawRectangleLinesEx(giveMinus, 1.5f, borderColor);
-    DrawCenteredUiTextFitted("-", giveMinus, 24, 20, -1.0f, textColor);
-    DrawRectangleRounded(giveTrack, 0.45f, 8, UiTrackFillColor());
-    DrawRectangleRounded((Rectangle){giveTrack.x, giveTrack.y, giveTrack.width * giveFill, giveTrack.height}, 0.45f, 8, (Color){171, 82, 54, 255});
-    {
-        const char *amountLabel = TextFormat("%d", gPlayerTradeGiveAmount);
-        const int amountWidth = MeasureUiText(amountLabel, 18);
-        DrawUiText(amountLabel, giveTrack.x + giveTrack.width * 0.5f - amountWidth * 0.5f, giveTrack.y - 20.0f, 18, textColor);
-    }
-    DrawRectangleRounded(givePlus, 0.22f, 6, UiDisabledFillColor());
-    DrawRectangleLinesEx(givePlus, 1.5f, borderColor);
-    DrawCenteredUiTextFitted("+", givePlus, 24, 20, -1.0f, textColor);
-
-    DrawUiText(loc("Their Amount"), panel.x + 232.0f, panel.y + 294.0f, 18, Fade(mutedText, alpha));
-    const Rectangle receiveMinus = {panel.x + 232.0f, panel.y + 326.0f, 28.0f, 28.0f};
-    const Rectangle receiveTrack = {panel.x + 276.0f, panel.y + 334.0f, 92.0f, 12.0f};
-    const Rectangle receivePlus = {panel.x + 384.0f, panel.y + 326.0f, 28.0f, 28.0f};
-    DrawRectangleRounded(receiveMinus, 0.22f, 6, UiDisabledFillColor());
-    DrawRectangleLinesEx(receiveMinus, 1.5f, borderColor);
-    DrawCenteredUiTextFitted("-", receiveMinus, 24, 20, -1.0f, textColor);
-    DrawRectangleRounded(receiveTrack, 0.45f, 8, UiTrackFillColor());
-    DrawRectangleRounded((Rectangle){receiveTrack.x, receiveTrack.y, receiveTrack.width * receiveFill, receiveTrack.height}, 0.45f, 8, (Color){171, 82, 54, 255});
-    {
-        const char *amountLabel = TextFormat("%d", gPlayerTradeReceiveAmount);
-        const int amountWidth = MeasureUiText(amountLabel, 18);
-        DrawUiText(amountLabel, receiveTrack.x + receiveTrack.width * 0.5f - amountWidth * 0.5f, receiveTrack.y - 20.0f, 18, textColor);
-    }
-    DrawRectangleRounded(receivePlus, 0.22f, 6, UiDisabledFillColor());
-    DrawRectangleLinesEx(receivePlus, 1.5f, borderColor);
-    DrawCenteredUiTextFitted("+", receivePlus, 24, 20, -1.0f, textColor);
-
-    DrawRectangleRounded(confirmButton, 0.16f, 8, canTrade ? (Color){171, 82, 54, 255} : UiDisabledFillColor());
-    DrawRectangleLinesEx(confirmButton, 2.0f, canTrade ? borderColor : UiDisabledBorderColor());
-    {
-        const char *confirmLabel = TextFormat(loc("Trade %d %s for %d %s"), gPlayerTradeGiveAmount, ResourceName((enum ResourceType)gPlayerTradeGiveResource), gPlayerTradeReceiveAmount, ResourceName((enum ResourceType)gPlayerTradeReceiveResource));
         DrawCenteredUiTextFitted(confirmLabel, confirmButton, 18, 12, 0.0f, canTrade ? RAYWHITE : disabledText);
     }
 }

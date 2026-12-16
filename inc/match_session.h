@@ -2,6 +2,7 @@
 #define MATCH_SESSION_H
 
 #include "game_action.h"
+#include "trade_market.h"
 #include "map.h"
 
 #include <stdbool.h>
@@ -76,6 +77,8 @@ struct MatchSession
     bool fixedLayout;
     bool layoutAvailable;
     struct MatchRoom room;
+    struct TradeMarket market;
+    bool tradeDirty;
     struct Map map;
     bool isHost;
     enum PlayerType localPlayer;

@@ -41,7 +41,6 @@ void DrawBuildPanel(const struct Map *map);
 void DrawTradeButton(const struct Map *map);
 void DrawTradeModal(const struct Map *map);
 void DrawPlayerTradeButton(const struct Map *map);
-void DrawPlayerTradeModal(const struct Map *map);
 void DrawIncomingTradeOfferModal(const struct Map *map);
 void DrawSettingsButton(void);
 void DrawSettingsModal(void);

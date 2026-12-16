@@ -888,7 +888,7 @@ int gameGetMaritimeTradeRate(const struct Map *map, enum ResourceType give)
 
 bool gameCanTradeMaritime(const struct Map *map, enum ResourceType give, int tradeCount, enum ResourceType receive)
 {
-  if (map == NULL || give == receive || tradeCount <= 0 ||
+  if (map == NULL || give == receive || tradeCount <= 0 || tradeCount > BANK_RESOURCE_CAPACITY ||
       give < RESOURCE_WOOD || give > RESOURCE_STONE ||
       receive < RESOURCE_WOOD || receive > RESOURCE_STONE ||
       !can_execute_main_turn_action(map))

@@ -354,6 +354,7 @@ bool matchSessionNewLocalBoard(struct MatchSession *session)
         return false;
     }
     session->privateRandom = seed;
+    session->market = (struct TradeMarket){0};
     session->localTurn = 1;
     session->placementUndoAvailable = false;
     return true;
@@ -394,6 +395,7 @@ static bool apply_match_init_info(struct MatchSession *session, const struct Net
     }
 
     gameApplySeatControlModes(&session->map);
+    session->market = (struct TradeMarket){0};
     matchSessionRefreshStateHash(session);
     return true;
 }
@@ -1012,6 +1014,8 @@ void matchSessionInit(struct MatchSession *session)
     session->isHost = true;
     session->localPlayer = PLAYER_NONE;
     memset(&session->room, 0, sizeof(session->room));
+    session->market = (struct TradeMarket){0};
+    session->tradeDirty = false;
     session->placementUndoAvailable = false;
     session->networkMode = MATCH_NETWORK_NONE;
     session->connectionStatus = MATCH_CONNECTION_LOCAL;
@@ -1057,6 +1061,8 @@ void matchSessionShutdown(struct MatchSession *session)
         netplayDestroy(session->room.gallery);
     }
     memset(&session->room, 0, sizeof(session->room));
+    session->market = (struct TradeMarket){0};
+    session->tradeDirty = false;
     session->placementUndoAvailable = false;
     session->networkMode = MATCH_NETWORK_NONE;
     session->connectionStatus = MATCH_CONNECTION_LOCAL;
@@ -1844,10 +1850,6 @@ static bool submit_client_action(struct MatchSession *session,
     struct GameActionResult *applyResult = result;
     const enum PlayerType actor = active_decision_player(session);
     bool appliedLocally = false;
-    const bool remoteHumanTrade = action != NULL &&
-                                  action->type == GAME_ACTION_TRADE_WITH_PLAYER &&
-                                  matchSessionGetSeatAuthority(session, action->player) == MATCH_SEAT_REMOTE;
-
     if (session == NULL || session->netplay == NULL || action == NULL || session->awaitingAuthoritativeUpdate)
     {
         return false;
@@ -1859,7 +1861,7 @@ static bool submit_client_action(struct MatchSession *session,
         outboundAction.diceRoll = 0;
     }
 
-    if (!is_authoritative_only_action(action->type) && !remoteHumanTrade)
+    if (!is_authoritative_only_action(action->type))
     {
         struct Map simulatedMap = session->map;
         struct GameActionResult simulatedResult;
@@ -1876,7 +1878,7 @@ static bool submit_client_action(struct MatchSession *session,
         return false;
     }
 
-    if (!is_authoritative_only_action(action->type) && !remoteHumanTrade)
+    if (!is_authoritative_only_action(action->type))
     {
         beforeMap = session->map;
         if (applyResult == NULL)
@@ -1896,15 +1898,6 @@ static bool submit_client_action(struct MatchSession *session,
     else if (result != NULL)
     {
         init_action_result(result);
-    }
-
-    if (remoteHumanTrade)
-    {
-        session->pendingTradeOfferActive = true;
-        session->pendingTradeAwaitingLocalResponse = false;
-        session->pendingTradeRequestedByRemote = false;
-        session->pendingTradeOffer = *action;
-        uiShowCenteredStatus(loc("Trade offer sent to host."), UI_NOTIFICATION_NEUTRAL);
     }
 
     session->awaitingAuthoritativeUpdate = true;
@@ -2033,6 +2026,11 @@ bool matchSessionSubmitAction(struct MatchSession *session,
         return false;
     }
 
+    if (session->market.active || (matchSessionIsNetplay(session) && action->type == GAME_ACTION_TRADE_WITH_PLAYER))
+    {
+        return false;
+    }
+
     if (!matchSessionIsNetplay(session))
     {
         beforeMap = session->map;
@@ -2064,6 +2062,7 @@ bool matchSessionSubmitAction(struct MatchSession *session,
                 session->beforePlacement = beforeMap;
                 session->placementHash = session->stateHash;
             }
+            tradeRecordBank(session, action);
             show_action_feedback(session, actor, action, authoritativeResultPtr, &beforeMap, &session->map);
         }
         return applied;
@@ -2077,41 +2076,6 @@ bool matchSessionSubmitAction(struct MatchSession *session,
     if (!session->isHost)
     {
         return submit_client_action(session, action, context, result);
-    }
-
-    if (action->type == GAME_ACTION_TRADE_WITH_PLAYER &&
-        matchSessionGetSeatAuthority(session, action->player) == MATCH_SEAT_REMOTE)
-    {
-        const int targetPeerId = (action->player >= PLAYER_RED && action->player <= PLAYER_BLACK)
-                                     ? session->remotePeerForPlayer[action->player]
-                                     : -1;
-        if (session->pendingTradeOfferActive || session->netplay == NULL || !netplayIsConnected(session->netplay))
-        {
-            return false;
-        }
-
-        if (targetPeerId < 0)
-        {
-            return false;
-        }
-
-        if (!netplayQueueTradeOfferForHostPeer(session->netplay, targetPeerId, action))
-        {
-            return false;
-        }
-
-        session->pendingTradeOfferActive = true;
-        session->pendingTradeAwaitingLocalResponse = false;
-        session->pendingTradeRequestedByRemote = false;
-        session->pendingTradePeerId = targetPeerId;
-        session->pendingTradeOffer = *action;
-        session->awaitingAuthoritativeUpdate = true;
-        uiShowCenteredStatus(loc("Trade offer sent to remote player."), UI_NOTIFICATION_NEUTRAL);
-        if (result != NULL)
-        {
-            init_action_result(result);
-        }
-        return true;
     }
 
     if (authoritativeResultPtr == NULL)
@@ -2128,6 +2092,7 @@ bool matchSessionSubmitAction(struct MatchSession *session,
     }
 
     matchSessionRefreshStateHash(session);
+    tradeRecordBank(session, action);
     show_action_feedback(session, actor, action, authoritativeResultPtr, &beforeMap, &session->map);
     if (session->netplay != NULL && netplayIsConnected(session->netplay))
     {
@@ -2194,6 +2159,7 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
         break;
 
     case NETPLAY_EVENT_DISCONNECTED:
+        tradeCancel(session);
         if (session->isHost)
         {
             for (int peer = 0; peer < NETPLAY_MAX_HOST_REMOTE_PLAYERS; peer++)
@@ -2239,6 +2205,11 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
     case NETPLAY_EVENT_ADDITIONAL_CLIENT_DISCONNECTED:
         if (session->isHost)
         {
+            int departing = find_assigned_remote_player_for_peer(session, event->peerId);
+            if (departing != PLAYER_NONE && (departing == session->market.owner || session->market.replies[departing].status))
+            {
+                tradeCancel(session);
+            }
             session->room.spectators[event->peerId] = false;
             clear_remote_peer_assignment_for_peer(session, event->peerId);
             if (session->pendingTradePeerId == event->peerId)
@@ -2347,6 +2318,11 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
                 break;
             }
 
+            if (session->market.active || authoritativeAction.type == GAME_ACTION_TRADE_WITH_PLAYER)
+            {
+                netplayQueueActionRejectForHostPeer(session->netplay, event->peerId, "Use the trade window", session->stateHash);
+                break;
+            }
             if (authoritativeAction.type == GAME_ACTION_ROLL_DICE)
             {
                 if (!gameCanRollDice(&session->map))
@@ -2357,55 +2333,13 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
                 authoritativeAction.diceRoll = gameRollDie(&session->privateRandom) + gameRollDie(&session->privateRandom);
             }
 
-            if (authoritativeAction.type == GAME_ACTION_TRADE_WITH_PLAYER &&
-                matchSessionGetSeatAuthority(session, authoritativeAction.player) != MATCH_SEAT_AI)
-            {
-                if (matchSessionGetSeatAuthority(session, authoritativeAction.player) == MATCH_SEAT_LOCAL)
-                {
-                    if (!session->pendingTradeOfferActive)
-                    {
-                        session->pendingTradeOfferActive = true;
-                        session->pendingTradeAwaitingLocalResponse = true;
-                        session->pendingTradeRequestedByRemote = true;
-                        session->pendingTradePeerId = event->peerId;
-                        session->pendingTradeOffer = authoritativeAction;
-                        uiShowCenteredStatus(loc("Remote trade offer received."), UI_NOTIFICATION_NEUTRAL);
-                    }
-                    break;
-                }
-
-                /* Handle trade between two remote players: forward to target */
-                if (matchSessionGetSeatAuthority(session, authoritativeAction.player) == MATCH_SEAT_REMOTE)
-                {
-                    const int targetPeerId = (authoritativeAction.player >= PLAYER_RED && authoritativeAction.player <= PLAYER_BLACK)
-                                                 ? session->remotePeerForPlayer[authoritativeAction.player]
-                                                 : -1;
-                    if (targetPeerId >= 0)
-                    {
-                        if (!netplayQueueTradeOfferForHostPeer(session->netplay, targetPeerId, &authoritativeAction))
-                        {
-                            netplayQueueActionRejectForHostPeer(session->netplay,
-                                                                event->peerId,
-                                                                "failed to forward trade offer",
-                                                                session->stateHash);
-                        }
-                        break;
-                    }
-                }
-
-                netplayQueueActionRejectForHostPeer(session->netplay,
-                                                    event->peerId,
-                                                    "trade target unsupported",
-                                                    session->stateHash);
-                break;
-            }
-
             init_action_result(&actionResult);
             {
                 const struct Map beforeMap = session->map;
             if (gameApplyActionWithRandomState(&session->map, &authoritativeAction, NULL, &actionResult, &session->privateRandom))
             {
                 matchSessionRefreshStateHash(session);
+                tradeRecordBank(session, &authoritativeAction);
                 show_action_feedback(session, actor, &authoritativeAction, &actionResult, &beforeMap, &session->map);
                 if (session->netplay != NULL)
                 {
@@ -2618,6 +2552,10 @@ void matchSessionUpdate(struct MatchSession *session)
         schedule_client_reconnect(session, CLIENT_RECONNECT_DELAY_SECONDS);
     }
     attempt_client_reconnect(session);
+    if (session->tradeDirty)
+    {
+        tradeSync(session);
+    }
     update_gallery(session);
     publish_board(session);
 }

@@ -49,9 +49,9 @@ Existing code supports direct connections, relay rooms, lobby seats, protocol ne
 
 ### Trading improvements
 
-- [ ] Add quick presets, resource wish lists, open requests and port-rate comparisons. Preview the final hand before confirmation. Test bank shortages and every port rate.
-- [ ] Give offers stable IDs and revisions. Allow counteroffers and multiple responses. The initiator selects one, then the host rechecks ownership, transfers resources once and expires competing responses. Test simultaneous acceptance, stale replies, cancellation and reconnection in `tests/trade_validation.c` and remote tests.
-- [ ] Show completed exchanges in trade history. Respect visibility rules for rejected offers and private negotiations.
+- [x] Add quick presets, resource wish lists, open requests and port-rate comparisons. Preview the final hand before confirmation. Test bank shortages and every port rate.
+- [x] Give offers stable IDs and revisions. Allow counteroffers and multiple responses. The initiator selects one, then the host rechecks ownership, transfers resources once and expires competing responses. Test simultaneous acceptance, stale replies, cancellation and reconnection in `tests/trade_validation.c` and remote tests.
+- [x] Show completed exchanges in trade history. Respect visibility rules for rejected offers and private negotiations.
 
 ## v0.4.0 — Presentation and accessibility
 

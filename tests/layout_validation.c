@@ -241,6 +241,17 @@ static void check_trade_input(struct MatchSession *session)
     click(session, GetTradeAmountButtonBounds(panel, false));
     assert(gTradeAmount == 1);
     uiSetTradeMenuOpen(false);
+    uiSetPlayerTradeMenuOpen(true);
+    for (int i = 0; i < 100; i++)
+    {
+        updateUiState(&session->map);
+    }
+    panel = GetPlayerTradeModalBounds();
+    click(session, (Rectangle){panel.x + 126, panel.y + 364, 94, 31});
+    assert(gPlayerTradeGiveAmount == 2 && gPlayerTradeReceiveAmount == 1);
+    click(session, (Rectangle){panel.x + 230, panel.y + 364, 94, 31});
+    assert(gPlayerTradeGiveAmount == 1 && gPlayerTradeReceiveAmount == 2);
+    uiSetPlayerTradeMenuOpen(false);
     session->map.rolledThisTurn = false;
     for (int i = 0; i < 100; i++)
     {

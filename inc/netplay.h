@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NETPLAY_PROTOCOL_VERSION 5u
+#define NETPLAY_PROTOCOL_VERSION 6u
 #define NETPLAY_DEFAULT_PORT 24680u
 #define NETPLAY_MAX_PAYLOAD_SIZE 65536u
 #define NETPLAY_MAX_STATUS_TEXT 96

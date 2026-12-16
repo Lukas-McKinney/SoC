@@ -250,6 +250,11 @@ void DrawMap(const struct Map *map)
         DrawUiText(hint, cx - MeasureUiText(hint, 20) / 2, cy + 44, 20, LIGHTGRAY);
         return;
     }
+    if (activeSession && activeSession->market.active && tradeViewer(activeSession) != PLAYER_NONE)
+    {
+        tradeUiDraw(activeSession);
+        return;
+    }
     const bool showPlacementPreviews = activeSession != NULL &&
                                        matchSessionLocalCanActOnCurrentDecision(activeSession);
 
@@ -585,7 +590,7 @@ static void DrawMapUiLayer(const struct Map *map)
         }
         if (uiGetPlayerTradeMenuOpenAmount() > 0.01f)
         {
-            DrawPlayerTradeModal(map);
+            tradeUiDraw(session);
         }
         if (matchSessionHasPendingTradeOfferForLocalResponse(matchSessionGetActive()))
         {

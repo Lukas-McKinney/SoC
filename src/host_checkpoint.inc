@@ -17,6 +17,7 @@ struct HostSave
     uint32_t generator;
     uint32_t seed;
     uint8_t preset, fallback, fixedLayout, layoutAvailable;
+    _Alignas(8) struct TradeMarket market;
 };
 
 static uint32_t checkpoint_checksum(const struct HostSave *save, size_t size)
@@ -43,9 +44,10 @@ static bool read_checkpoint(const char *path, struct HostSave *data)
     fclose(file);
     const struct HostCheckpoint *board = &data->board;
     bool legacy = size == sizeof(*board) && !memcmp(board->magic, "SoCHost", 8);
-    bool current = size == sizeof(*data) && !memcmp(board->magic, "SoCHst2", 8) &&
+    bool current = (size == sizeof(*data) || size == offsetof(struct HostSave, market)) &&
+                   !data->market.active && tradeMarketValid(&data->market) && !memcmp(board->magic, "SoCHst2", 8) &&
                    data->generator == BOARD_GENERATOR_VERSION && data->preset <= BOARD_BALANCED;
-    if (!exact || (!legacy && !current) || board->version != NETPLAY_PROTOCOL_VERSION ||
+    if (!exact || (!legacy && !current) || (board->version != 5 && board->version != NETPLAY_PROTOCOL_VERSION) ||
         board->checksum != checkpoint_checksum(data, size) || board->host >= MAX_PLAYERS ||
         !gameIsPlayerActive(&board->map, board->map.currentPlayer) ||
         board->map.players[board->host].controlMode != PLAYER_CONTROL_HUMAN ||
@@ -76,7 +78,7 @@ static bool validate_host_file(const char *path, const void *expected)
 bool matchSessionWriteCheckpoint(const struct MatchSession *session, const char *path)
 {
     if (!session || !path || session->networkMode != MATCH_NETWORK_PRIVATE_HOST ||
-        !session->matchStarted || session->pendingTradeOfferActive || session->localPlayer < 0 ||
+        !session->matchStarted || session->pendingTradeOfferActive || session->market.active || session->localPlayer < 0 ||
         session->localPlayer >= MAX_PLAYERS || uiIsDiceRolling())
     {
         return false;
@@ -88,6 +90,7 @@ bool matchSessionWriteCheckpoint(const struct MatchSession *session, const char 
         .fallback = session->layout.usedFallback, .fixedLayout = session->fixedLayout,
         .layoutAvailable = session->layoutAvailable
     };
+    data.market = session->market;
     data.board.map = session->map;
     data.board.map.turnStartTime = 0;
     memcpy(data.board.names, session->room.names, sizeof(data.board.names));
@@ -102,7 +105,7 @@ bool matchSessionAutosaveHost(struct MatchSession *session, const char *path)
     {
         return false;
     }
-    if (session->pendingTradeOfferActive || uiIsDiceRolling() || gameHasWinner(&session->map) ||
+    if (session->market.active || session->pendingTradeOfferActive || uiIsDiceRolling() || gameHasWinner(&session->map) ||
         session->stateHash == session->room.checkpointHash)
     {
         return true;
@@ -151,6 +154,7 @@ bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *pat
     session->layout = (struct BoardLayout){data.seed, data.preset, data.fallback};
     session->privateRandom = data.privateRandom;
     session->map = save.map;
+    session->market = data.market;
     session->localPlayer = save.host;
     memcpy(session->room.names, save.names, sizeof(save.names));
     memcpy(session->room.owners, save.owners, sizeof(save.owners));
@@ -182,5 +186,6 @@ bool matchSessionRestoreCheckpoint(struct MatchSession *session, const char *pat
     }
     room_changed(session);
     broadcast_host_snapshot(session);
+    tradeSync(session);
     return true;
 }

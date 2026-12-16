@@ -4,6 +4,9 @@ This changelog summarizes user-visible changes from `v0.1.5` to the current `HEA
 
 ## v0.3.0 (unreleased)
 
+- Offer trades to one player or everyone, compare counteroffers and choose one response. Multiplayer now requires protocol 6.
+- Use quantity presets, share resource wish lists, preview your hand and review the last eight completed exchanges.
+
 - Press F1 to rebind shortcuts, enable automatic rolls or turn off end-turn reminders. Automatic rolls wait when a Knight is playable.
 - Hover over Build cards and board sites to see missing resources and placement restrictions.
 - Zoom at the cursor with the mouse wheel, middle-drag to pan and press Home to reset.

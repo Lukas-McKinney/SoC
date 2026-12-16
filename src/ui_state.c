@@ -175,6 +175,7 @@ void initUiState(void)
 
 void uiResetForNewGame(void)
 {
+    tradeUiReset();
     reset_ui_state(false);
 }
 
@@ -195,6 +196,10 @@ enum PlayerType uiHotseatDecision(const struct MatchSession *session)
     {
         return PLAYER_NONE;
     }
+    if (session->market.active)
+    {
+        return tradeViewer(session);
+    }
     const enum PlayerType discard = gameGetCurrentDiscardPlayer(&session->map);
     return discard == PLAYER_NONE ? session->map.currentPlayer : discard;
 }
@@ -208,6 +213,7 @@ bool uiNeedsHandoff(const struct MatchSession *session)
 
 void uiAcceptHandoff(struct MatchSession *session)
 {
+    tradeUiReset();
     const enum PlayerType next = uiHotseatDecision(session);
     if (!uiNeedsHandoff(session))
     {
