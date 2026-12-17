@@ -1,4 +1,4 @@
-# Private rooms in v0.3.0 development
+# Private rooms in v0.4.0
 
 Use the same game release on each machine. This release speaks protocol 6. Upgrade the standalone relay as well to enable room collision detection.
 

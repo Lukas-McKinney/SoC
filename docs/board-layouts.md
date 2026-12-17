@@ -1,4 +1,4 @@
-# Board codes in v0.3.0 development
+# Board codes in v0.4.0
 
 Press F9 during a local game or as host to copy a code such as `v1-balanced-123`. Start another game with `./settlers --board v1-balanced-123` to recreate that terrain and those numbers. Codes contain the generator version, preset and a decimal seed from 0 to 4294967295. The host chooses the board. Guests receive the layout automatically.
 

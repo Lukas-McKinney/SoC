@@ -37,7 +37,7 @@ static int BuildWrappedUiLinesDetailed(const char *message, int fontSize, int ma
 
             if (currentLine[0] != '\0')
             {
-                strncpy(candidate, currentLine, sizeof(candidate) - 1);
+                memcpy(candidate, currentLine, sizeof(candidate));
                 strncat(candidate, " ", sizeof(candidate) - strlen(candidate) - 1);
                 strncat(candidate, word, sizeof(candidate) - strlen(candidate) - 1);
             }
@@ -54,8 +54,7 @@ static int BuildWrappedUiLinesDetailed(const char *message, int fontSize, int ma
                     wasTruncated = true;
                     break;
                 }
-                strncpy(lines[lineCount], currentLine, 95);
-                lines[lineCount][95] = '\0';
+                memcpy(lines[lineCount], currentLine, sizeof(currentLine));
                 lineCount++;
                 currentLine[0] = '\0';
                 if (lineCount >= maxLines)
@@ -68,8 +67,7 @@ static int BuildWrappedUiLinesDetailed(const char *message, int fontSize, int ma
             }
             else
             {
-                strncpy(currentLine, candidate, sizeof(currentLine) - 1);
-                currentLine[sizeof(currentLine) - 1] = '\0';
+                memcpy(currentLine, candidate, sizeof(currentLine));
             }
 
             word = strtok(NULL, " ");
@@ -82,8 +80,7 @@ static int BuildWrappedUiLinesDetailed(const char *message, int fontSize, int ma
                 wasTruncated = true;
                 break;
             }
-            strncpy(lines[lineCount], currentLine, 95);
-            lines[lineCount][95] = '\0';
+            memcpy(lines[lineCount], currentLine, sizeof(currentLine));
             lineCount++;
         }
 

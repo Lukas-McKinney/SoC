@@ -36,8 +36,8 @@ RAYLIB_MISSING_MESSAGE = raylib was not found via pkg-config. Install raylib and
 OPENSSL_MISSING_MESSAGE = OpenSSL was not found via pkg-config. Install OpenSSL and pkg-config, or pass OPENSSL_CFLAGS/OPENSSL_LIBS to make
 
 CFLAGS = $(COMMON_CFLAGS) $(RAYLIB_CFLAGS) $(OPENSSL_CFLAGS) -pthread
-GAME_LDFLAGS = $(RAYLIB_LIBS) $(OPENSSL_LIBS) -pthread
-RULE_TEST_LDFLAGS = $(GAME_LDFLAGS) -lm
+GAME_LDFLAGS = $(RAYLIB_LIBS) $(OPENSSL_LIBS) -pthread -lm
+RULE_TEST_LDFLAGS = $(GAME_LDFLAGS)
 RELAY_SERVER_CFLAGS = $(COMMON_CFLAGS)
 RELAY_SERVER_LDFLAGS =
 TARGET = settlers

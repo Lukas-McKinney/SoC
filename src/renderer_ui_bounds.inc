@@ -99,7 +99,7 @@ Rectangle GetSettingsSubmenuBounds(void)
 {
     const Rectangle menu = GetSettingsModalBounds();
     const float panelWidth = UiScaled(320.0f);
-    const float panelHeight = UiScaled(404.0f);
+    const float panelHeight = 626.0f;
     return (Rectangle){
         menu.x + menu.width + UiScaled(22.0f),
         menu.y + menu.height * 0.5f - panelHeight * 0.5f,

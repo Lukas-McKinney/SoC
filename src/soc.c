@@ -4,6 +4,7 @@
 #include <string.h>
 #include <time.h>
 #include "ai_controller.h"
+#include "game_audio.h"
 #include "game_action.h"
 #include "game_logic.h"
 #include "netplay.h"
@@ -634,6 +635,7 @@ int main(int argc, char **argv)
             uiShowCenteredWarning("Host autosave failed. Check storage and press F7 to save.");
         }
 
+        gameAudioUpdate(appScreen == APP_SCREEN_GAME ? &session : NULL);
         BeginDrawing();
         DrawSceneBackground();
         if (appScreen == APP_SCREEN_MAIN_MENU)
@@ -668,6 +670,7 @@ int main(int argc, char **argv)
 
     settingsStoreSaveCurrent();
     matchSessionShutdown(&session);
+    gameAudioShutdown();
     UnloadRendererAssets();
     CloseWindow();
     return 0;

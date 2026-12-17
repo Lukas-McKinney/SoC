@@ -110,6 +110,9 @@ if (Test-Path $hashPath) {
 New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
 Copy-Item $BinaryPath $stageDir
+$docsDir = Join-Path $stageDir "docs"
+New-Item -ItemType Directory -Path $docsDir -Force | Out-Null
+Copy-Item "docs/*.md" $docsDir
 if (Test-Path "README.md") { Copy-Item "README.md" $stageDir }
 if (Test-Path "LICENSE") { Copy-Item "LICENSE" $stageDir }
 

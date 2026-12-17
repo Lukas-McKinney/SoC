@@ -1368,8 +1368,12 @@ static int relay_transport_send_frame(struct NetplayState *state, unsigned char 
     urandom = fopen("/dev/urandom", "rb");
     if (urandom != NULL)
     {
-        (void)fread(maskKey, 1u, sizeof(maskKey), urandom);
+        const size_t bytes = fread(maskKey, 1u, sizeof(maskKey), urandom);
         fclose(urandom);
+        if (bytes != sizeof(maskKey))
+        {
+            return NET_SOCKET_ERROR;
+        }
     }
     else
     {
@@ -1745,7 +1749,6 @@ static bool open_relay_transport(struct NetplayState *state,
     int lookup = 0;
     char requestPath[128];
     char keyBase64[64];
-    unsigned char keyRaw[16];
     const char *roleText = isRelayHost ? "HOST" : "CLIENT";
 
     if (state == NULL || hostAddress == NULL || hostAddress[0] == '\0')
@@ -1872,44 +1875,11 @@ static bool open_relay_transport(struct NetplayState *state,
         }
     }
 
-    /* generate a random Sec-WebSocket-Key (base64 of 16 bytes) */
+    if (!websocket_generate_key(keyBase64, sizeof(keyBase64)))
     {
-        FILE *ur = fopen("/dev/urandom", "rb");
-        if (ur != NULL)
-        {
-            fread(keyRaw, 1, sizeof(keyRaw), ur);
-            fclose(ur);
-        }
-        else
-        {
-            for (size_t i = 0; i < sizeof(keyRaw); i++)
-            {
-                keyRaw[i] = (unsigned char)(rand() & 0xff);
-            }
-        }
-        /* simple base64 encode */
-        static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        int v = 0, idx = 0;
-        unsigned int val = 0;
-        for (size_t i = 0; i < sizeof(keyRaw); i++)
-        {
-            val = (val << 8) | keyRaw[i];
-            v += 8;
-            while (v >= 6)
-            {
-                keyBase64[idx++] = b64[(val >> (v - 6)) & 0x3f];
-                v -= 6;
-            }
-        }
-        if (v > 0)
-        {
-            keyBase64[idx++] = b64[(val << (6 - v)) & 0x3f];
-        }
-        while (idx % 4 != 0)
-        {
-            keyBase64[idx++] = '=';
-        }
-        keyBase64[idx] = '\0';
+        set_last_error(state, "websocket key generation failed");
+        close_relay_transport(state);
+        return false;
     }
 
     {

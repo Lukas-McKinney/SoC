@@ -2,15 +2,95 @@
 #include "ai_controller.h"
 #include "renderer.h"
 #include "renderer_ui.h"
+#include "renderer_tiles.h"
 #include "localization.h"
 #include "match_session.h"
 #include "ui_state.h"
 #include "turn_controls.h"
+#include "game_audio.h"
+#include "settings_store.h"
+#include "main_menu.h"
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+#include "match_effects.h"
 
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
+
+static void check_player_marks(void)
+{
+    // Compare the monochrome silhouettes at the fitted board scale.
+    const float radius = 7.0f * GetBoardCamera().zoom;
+    RenderTexture2D strip = LoadRenderTexture(64, 16);
+    BeginTextureMode(strip);
+    ClearBackground(GRAY);
+    for (int player = PLAYER_RED; player <= PLAYER_BLACK; player++)
+    {
+        DrawPlayerMark((Vector2){8 + 16 * player, 8}, radius, player);
+    }
+    EndTextureMode();
+    Image marks = LoadImageFromTexture(strip.texture);
+    ImageColorGrayscale(&marks);
+    for (int player = PLAYER_RED; player <= PLAYER_BLACK; player++)
+    {
+        for (int other = PLAYER_RED; other < player; other++)
+        {
+            int differences = 0;
+            for (int y = 0; y < 16; y++)
+            {
+                for (int x = 0; x < 16; x++)
+                {
+                    Color a = GetImageColor(marks, x + 16 * player, y);
+                    Color b = GetImageColor(marks, x + 16 * other, y);
+                    differences += abs(a.r - b.r) > 128;
+                }
+            }
+            assert(differences >= 4);
+        }
+    }
+    UnloadImage(marks);
+    UnloadRenderTexture(strip);
+}
+
+static void check_terrain_contrast(const char *prefix)
+{
+    RenderTexture2D grid = LoadRenderTexture(6 * 128, 5 * 144);
+    for (int theme = 0; theme < 5; theme++)
+    {
+        for (int type = TILE_FARMLAND; type <= TILE_DESERT; type++)
+        {
+            Texture2D texture = BuildTerrainTexture(type, 0, theme);
+            assert(texture.id);
+            BeginTextureMode(grid);
+            if (!type && !theme) ClearBackground(RAYWHITE);
+            const Vector2 center = {64 + 128 * type, 72 + 144 * theme};
+            DrawTexturedHex(texture, center, BOARD_HEX_RADIUS);
+            if (type != TILE_DESERT) DrawNumberToken(8, center, BOARD_HEX_RADIUS);
+            DrawThief(center, BOARD_HEX_RADIUS);
+            EndTextureMode();
+            UnloadTexture(texture);
+        }
+    }
+    Image image = LoadImageFromTexture(grid.texture);
+    ImageFlipVertical(&image);
+    if (prefix) ExportImage(image, TextFormat("%s-terrain.png", prefix));
+    ImageColorGrayscale(&image);
+    for (int row = 0; row < 5; row++)
+    {
+        for (int column = 0; column < 6; column++)
+        {
+            const int x = 64 + column * 128, y = 72 + row * 144;
+            assert(GetImageColor(image, x + 32, y - 10).r < 90);
+            if (column != TILE_DESERT) assert(GetImageColor(image, x - 10, y).r > 150);
+        }
+    }
+    UnloadImage(image);
+    UnloadRenderTexture(grid);
+}
 
 static void check_controls(void)
 {
@@ -86,6 +166,56 @@ static void click(struct MatchSession *session, Rectangle button)
     PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
 }
 
+#ifndef _WIN32
+static void menu_click(int x, int y)
+{
+    SetMousePosition(x, y);
+    PlayAutomationEvent((AutomationEvent){.type = 6, .params = {MOUSE_BUTTON_LEFT}});
+    assert(HandleMainMenuInput() == MAIN_MENU_ACTION_NONE);
+    PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
+}
+
+static void check_volume_menus(struct MatchSession *session, const char *prefix)
+{
+    const int cx = GetScreenWidth() / 2, cy = GetScreenHeight() / 2;
+    menu_click(cx, cy + 140);
+    menu_click(cx + 6, cy + 84);
+    assert(gGameAudioSettings.volumes[0] == 50);
+    BeginDrawing();
+    ClearBackground(RAYWHITE);
+    DrawMainMenu();
+    EndDrawing();
+    if (prefix) TakeScreenshot(TextFormat("%s-main-volume.png", prefix));
+    menu_click(cx, cy + 300);
+
+    uiSetSettingsMenuOpen(true);
+    uiSetSettingsSubmenuOpen(true);
+    for (int i = 0; i < 100; i++) updateUiState(&session->map);
+    const Rectangle panel = GetSettingsSubmenuBounds();
+    assert(panel.x + panel.width <= GetScreenWidth() && panel.y + panel.height <= GetScreenHeight());
+    click(session, (Rectangle){panel.x + panel.width - 53, panel.y + 555, 2, 2});
+    assert(!gGameAudioSettings.muted[3]);
+    struct PersistedSettings saved;
+    assert(settingsStoreLoad(&saved) && saved.audio.volumes[0] == 50 && !saved.audio.muted[3]);
+    BeginDrawing();
+    ClearBackground(RAYWHITE);
+    DrawMap(&session->map);
+    EndDrawing();
+    if (prefix) TakeScreenshot(TextFormat("%s-match-volume.png", prefix));
+    uiSetSettingsMenuOpen(false);
+    for (int i = 0; i < 100; i++) updateUiState(&session->map);
+    gGameAudioSettings = DEFAULT_GAME_AUDIO_SETTINGS;
+}
+#endif
+
+static void click_setting(struct MatchSession *session, int x, int y)
+{
+    SetMousePosition(GetScreenWidth() / 2 + x, GetScreenHeight() / 2 + y);
+    PlayAutomationEvent((AutomationEvent){.type = 6, .params = {MOUSE_BUTTON_LEFT}});
+    assert(turnControlsHandlePanel(session));
+    PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
+}
+
 static void check_turn_controls(struct MatchSession *session)
 {
     assert(turnKeysValid("BTWE") && !turnKeysValid("BBWE") && !turnKeysValid("1234"));
@@ -119,6 +249,20 @@ static void check_turn_controls(struct MatchSession *session)
     assert(turnControlsHandlePanel(session) && gTurnControls.reduceMotion);
     PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
     assert(gTurnControls.autoRoll && gTurnControls.reminders);
+    click_setting(session, 0, -184);
+    click_setting(session, 0, -130);
+    click_setting(session, 0, -88);
+    click_setting(session, 0, -46);
+    assert(gTurnControls.boardTheme == 1 && gTurnControls.textPercent == 110 && gTurnControls.lowEffects);
+    click_setting(session, 160, -184);
+    click_setting(session, 200, -122);
+    assert(gGameAudioSettings.muted[0]);
+    gameAudioUpdate(session);
+    gameAudioShutdown();
+    gGameAudioSettings = DEFAULT_GAME_AUDIO_SETTINGS;
+    gTurnControls.boardTheme = 0;
+    gTurnControls.textPercent = 100;
+    gTurnControls.lowEffects = false;
     turnControlsReset();
     assert(turnShortcutPressed(SHORTCUT_BUILD));
     PlayAutomationEvent((AutomationEvent){.type = 1, .params = {KEY_W}});
@@ -137,10 +281,35 @@ static void check_turn_controls(struct MatchSession *session)
     assert(uiGetDisplayedDieA() == 0 && uiGetDisplayedDieB() == 0);
     gTurnControls.reduceMotion = false;
     assert(uiIsDiceRolling() && uiGetDisplayedDieA() > 0 && uiGetDisplayedDieB() > 0);
+    PlayAutomationEvent((AutomationEvent){.type = 2, .params = {KEY_BACKSPACE}});
+    matchEffectsDraw(map, (Vector2){0}, BOARD_HEX_RADIUS);
+    PlayAutomationEvent((AutomationEvent){.type = 1, .params = {KEY_BACKSPACE}});
+    assert(uiIsDiceRolling() && !map->rolledThisTurn && uiGetDisplayedDieA() == 0);
     uiResumeMatch(0);
     uiAcceptHandoff(session);
     player->developmentCards[DEVELOPMENT_CARD_KNIGHT] = knights;
     gTurnControls = DEFAULT_TURN_CONTROLS;
+}
+
+static void check_effects(const struct Map *map)
+{
+    struct Map after = *map;
+    const Vector2 origin = GetBoardCamera().target;
+    const int from = map->thiefTileId;
+    const int to = (from + 1) % LAND_TILE_COUNT;
+    after.thiefTileId = to;
+    const Vector2 target = AxialToWorld(kLandCoords[to], origin, BOARD_HEX_RADIUS);
+    matchEffectsConfirm(map, &after, &(struct GameAction){.type = GAME_ACTION_MOVE_THIEF});
+    Vector2 moving = matchEffectsRobberPosition(origin, BOARD_HEX_RADIUS, to);
+    assert(moving.x != target.x || moving.y != target.y);
+    matchEffectsClear();
+    Vector2 settled = matchEffectsRobberPosition(origin, BOARD_HEX_RADIUS, to);
+    assert(settled.x == target.x && settled.y == target.y);
+    gTurnControls.reduceMotion = true;
+    matchEffectsConfirm(map, &after, &(struct GameAction){.type = GAME_ACTION_MOVE_THIEF});
+    gTurnControls.reduceMotion = false;
+    settled = matchEffectsRobberPosition(origin, BOARD_HEX_RADIUS, to);
+    assert(settled.x == target.x && settled.y == target.y);
 }
 
 static void check_camera(struct MatchSession *session)
@@ -271,6 +440,16 @@ static void check_trade_input(struct MatchSession *session)
 int main(int argc, char **argv)
 {
     const int sizes[][2] = {{1280, 720}, {1366, 768}, {1440, 980}, {1920, 1080}, {1024, 720}};
+#ifndef _WIN32
+    char home[] = "/tmp/soc-layout-XXXXXX";
+    const char *original = getenv("HOME");
+    char *savedHome = original ? strdup(original) : NULL;
+    assert(mkdtemp(home) && setenv("HOME", home, 1) == 0);
+    // Cache the isolated settings path before the graphics driver creates its cache.
+    assert(strncmp(settingsStorePath(), home, strlen(home)) == 0);
+    assert(savedHome ? setenv("HOME", savedHome, 1) == 0 : unsetenv("HOME") == 0);
+    free(savedHome);
+#endif
     InitWindow(1280, 720, "Layout validation");
     LoadRendererAssets();
     initUiState();
@@ -292,13 +471,22 @@ int main(int argc, char **argv)
     EndDrawing();
     check_handoff(&session);
     check_turn_controls(&session);
+    check_effects(&session.map);
+    check_terrain_contrast(argc > 1 ? argv[1] : NULL);
     locSetLanguage(UI_LANGUAGE_GERMAN);
     uiShowCenteredWarning("Layout validation");
     for (int i = 0; i < 5; i++)
     {
+        gTurnControls.boardTheme = i;
+        gTurnControls.lowEffects = i == 2;
+        gTurnControls.textPercent = i == 4 ? 120 : 100 + (i % 3) * 10;
         SetWindowSize(sizes[i][0], sizes[i][1]);
         BeginDrawing();
         EndDrawing();
+#ifndef _WIN32
+        if (GetScreenWidth() == 1024) check_volume_menus(&session, argc > 1 ? argv[1] : NULL);
+#endif
+        check_player_marks();
         const Rectangle anchor = GetBuildPanelBounds();
         for (int open = 0; open <= 1; open++)
         {
@@ -321,16 +509,43 @@ int main(int argc, char **argv)
             *player = fullHand;
             BeginDrawing();
             ClearBackground(RAYWHITE);
-            DrawMap(&session.map);
+            // Exercise all four ownership patterns without changing the input fixture.
+            struct Map preview = session.map;
+            for (int seat = PLAYER_RED; seat <= PLAYER_BLACK; seat++)
+            {
+                const int tile = seat * 4;
+                for (int side = 0; side < 6; side++)
+                {
+                    if (IsCanonicalSharedEdge(tile, side))
+                    {
+                        preview.tiles[tile].sides[side].isset = true;
+                        preview.tiles[tile].sides[side].player = seat;
+                    }
+                    if (side % 2 == 0 && IsCanonicalSharedCorner(tile, side))
+                    {
+                        preview.tiles[tile].corners[side].owner = seat;
+                        preview.tiles[tile].corners[side].structure = side ? STRUCTURE_TOWN : STRUCTURE_CITY;
+                    }
+                }
+            }
+            DrawMap(&preview);
             EndDrawing();
             if (argc > 1)
             {
                 TakeScreenshot(TextFormat("%s-%d-%d.png", argv[1], GetScreenWidth(), open));
+                if (GetScreenWidth() == 1024 && !open)
+                {
+                    Image grayscale = LoadImageFromScreen();
+                    ImageColorGrayscale(&grayscale);
+                    ExportImage(grayscale, TextFormat("%s-grayscale.png", argv[1]));
+                    UnloadImage(grayscale);
+                }
             }
         }
         check_camera(&session);
         check_trade_input(&session);
     }
+    gTurnControls = DEFAULT_TURN_CONTROLS;
     uiSetBuildPanelOpen(true);
     for (int frame = 0; frame < 100; frame++)
     {
@@ -362,6 +577,9 @@ int main(int argc, char **argv)
     matchSessionShutdown(&session);
     UnloadRendererAssets();
     CloseWindow();
+#ifndef _WIN32
+    assert(remove(settingsStorePath()) == 0 && rmdir(home) == 0);
+#endif
     puts("Layout checks passed");
     return 0;
 }

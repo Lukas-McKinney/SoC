@@ -1,3 +1,4 @@
+#include "match_effects.h"
 #include "match_session.h"
 
 #include "game_action.h"
@@ -993,6 +994,8 @@ static bool active_decision_is_remote(const struct MatchSession *session)
 
 static void reset_client_transient_ui(void)
 {
+    matchEffectsClear();
+    uiClearActionAnimations();
     gDiscardRevealPlayer = PLAYER_NONE;
     gDiscardSelectionPlayer = PLAYER_NONE;
     gThiefVictimRevealPlayer = PLAYER_NONE;
@@ -1777,9 +1780,10 @@ static void apply_client_authoritative_result(struct MatchSession *session,
 {
     bool needsApply = false;
     const enum PlayerType actor = active_decision_player(session);
-    const struct Map beforeMap = session != NULL ? session->map : (struct Map){0};
-    const bool locallyPredictedAction = predictedLocally &&
+    const bool locallyPredictedAction = action != NULL && predictedLocally &&
                                         !is_authoritative_only_action(action->type);
+    const struct Map beforeMap = session == NULL ? (struct Map){0} :
+        locallyPredictedAction ? session->beforePrediction : session->map;
 
     if (session == NULL || action == NULL || result == NULL)
     {
@@ -1810,6 +1814,7 @@ static void apply_client_authoritative_result(struct MatchSession *session,
                      authoritativeStateHash,
                      (int)action->type);
             request_snapshot_resync(session, "action result hash mismatch");
+            return;
         }
     }
     else if (authoritativeStateHash != 0u && session->stateHash != authoritativeStateHash)
@@ -1819,8 +1824,10 @@ static void apply_client_authoritative_result(struct MatchSession *session,
                  authoritativeStateHash,
                  (int)action->type);
         request_snapshot_resync(session, "predicted hash mismatch");
+        return;
     }
 
+    matchEffectsConfirm(&beforeMap, &session->map, action);
     if (needsApply)
     {
         show_action_feedback(session, actor, action, result, &beforeMap, &session->map);
@@ -1881,6 +1888,7 @@ static bool submit_client_action(struct MatchSession *session,
     if (!is_authoritative_only_action(action->type))
     {
         beforeMap = session->map;
+        session->beforePrediction = beforeMap;
         if (applyResult == NULL)
         {
             init_action_result(&localResult);
@@ -2004,6 +2012,7 @@ bool matchSessionUndoPlacement(struct MatchSession *session)
     session->placementUndoAvailable = false;
     session->map = session->beforePlacement;
     matchSessionRefreshStateHash(session);
+    matchEffectsClear();
     uiRevertPlacementFeedback(&session->map);
     uiPushGameLogForPlayer("Placement undone.", UI_NOTIFICATION_NEUTRAL, session->map.currentPlayer);
     return true;
@@ -2063,6 +2072,7 @@ bool matchSessionSubmitAction(struct MatchSession *session,
                 session->placementHash = session->stateHash;
             }
             tradeRecordBank(session, action);
+            matchEffectsConfirm(&beforeMap, &session->map, action);
             show_action_feedback(session, actor, action, authoritativeResultPtr, &beforeMap, &session->map);
         }
         return applied;
@@ -2093,6 +2103,7 @@ bool matchSessionSubmitAction(struct MatchSession *session,
 
     matchSessionRefreshStateHash(session);
     tradeRecordBank(session, action);
+    matchEffectsConfirm(&beforeMap, &session->map, action);
     show_action_feedback(session, actor, action, authoritativeResultPtr, &beforeMap, &session->map);
     if (session->netplay != NULL && netplayIsConnected(session->netplay))
     {
@@ -2340,6 +2351,7 @@ static void handle_netplay_event(struct MatchSession *session, const struct Netp
             {
                 matchSessionRefreshStateHash(session);
                 tradeRecordBank(session, &authoritativeAction);
+                matchEffectsConfirm(&beforeMap, &session->map, &authoritativeAction);
                 show_action_feedback(session, actor, &authoritativeAction, &actionResult, &beforeMap, &session->map);
                 if (session->netplay != NULL)
                 {

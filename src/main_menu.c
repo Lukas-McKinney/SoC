@@ -393,6 +393,16 @@ enum MainMenuAction HandleMainMenuInput(void)
             return MAIN_MENU_ACTION_NONE;
         }
 
+        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && gameAudioSettingsPanel(settingsPanel, false))
+        {
+            if (gMainMenuProfileNameEditing)
+            {
+                ApplyProfileNameFromBuffer();
+                gMainMenuProfileNameEditing = false;
+            }
+            return MAIN_MENU_ACTION_NONE;
+        }
+
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, aiSpeedTrack))
         {
             const float normalized = (mouse.x - aiSpeedTrack.x) / aiSpeedTrack.width;
@@ -817,7 +827,7 @@ static Rectangle GetStatisticsPopupCloseButtonBounds(void)
 static Rectangle GetSettingsPopupBounds(void)
 {
     const float panelWidth = 408.0f;
-    const float panelHeight = 468.0f;
+    const float panelHeight = 678.0f;
     return (Rectangle){
         (float)GetScreenWidth() * 0.5f - panelWidth * 0.5f,
         (float)GetScreenHeight() * 0.5f - panelHeight * 0.5f,
@@ -846,7 +856,7 @@ static Rectangle GetSettingsPopupLanguageButtonBounds(void)
 static Rectangle GetSettingsPopupProfileNameFieldBounds(void)
 {
     const Rectangle panel = GetSettingsPopupBounds();
-    return (Rectangle){panel.x + 28.0f, panel.y + 250.0f, panel.width - 56.0f, 42.0f};
+    return (Rectangle){panel.x + 28.0f, panel.y + 264.0f, panel.width - 56.0f, 34.0f};
 }
 
 static Rectangle GetSettingsPopupAiSpeedTrackBounds(void)
@@ -1289,7 +1299,7 @@ static void DrawSettingsPopup(void)
     DrawRectangleLinesEx(panel, 2.0f, borderColor);
 
     DrawUiText(loc("Settings"), panel.x + 28.0f, panel.y + 24.0f, 30, textColor);
-    DrawUiText(loc("Tracked across sessions."), panel.x + 28.0f, panel.y + 58.0f, 18, bodyColor);
+    DrawUiText(loc("Changes save automatically."), panel.x + 28.0f, panel.y + 58.0f, 18, bodyColor);
     DrawMenuButton(themeButton, themeLabel, sectionFill, borderColor, textColor, false);
     DrawMenuButton(displayButton, displayLabel, sectionFill, borderColor, textColor, false);
     DrawMenuButton(languageButton, languageLabel, sectionFill, borderColor, textColor, false);
@@ -1313,6 +1323,7 @@ static void DrawSettingsPopup(void)
     DrawCircleLines((int)aiSpeedKnobX, (int)(aiSpeedTrack.y + aiSpeedTrack.height * 0.5f), 9.0f, borderColor);
     DrawUiText(TextFormat("%d", aiSpeed), panel.x + panel.width * 0.5f - 5.0f, aiSpeedTrack.y - 24.0f, 18, textColor);
 
+    gameAudioSettingsPanel(panel, true);
     DrawMenuButton(closeButton, loc("Close"), sectionFill, borderColor, textColor, false);
 }
 

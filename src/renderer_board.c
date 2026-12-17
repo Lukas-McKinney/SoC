@@ -4,6 +4,7 @@
 #include "localization.h"
 #include "match_session.h"
 #include "renderer_internal.h"
+#include "match_effects.h"
 #include "renderer_tiles.h"
 #include "ui_state.h"
 #include "turn_controls.h"
@@ -21,6 +22,7 @@ static const int kVariantCount[TILE_DESERT + 1] = {
     [TILE_FOREST] = 4, [TILE_MOUNTAIN] = 3, [TILE_DESERT] = 1};
 static Texture2D gTileTextures[TILE_DESERT + 1][4];
 static Texture2D gOceanTexture;
+static int gLoadedTheme = -1;
 static Font gUiFont;
 static bool gUiFontLoaded = false;
 static RenderTexture2D gUiLayerTexture = {0};
@@ -71,6 +73,28 @@ static Font LoadUiFont(const char *fontPath)
     return LoadFontEx(fontPath, 32, codepoints, index);
 }
 
+static void UnloadBoardTextures(void)
+{
+    if (gLoadedTheme < 0) return;
+    for (int type = TILE_FARMLAND; type <= TILE_DESERT; ++type)
+        for (int v = 0; v < kVariantCount[type]; ++v)
+            UnloadTexture(gTileTextures[type][v]);
+    UnloadTexture(gOceanTexture);
+    gLoadedTheme = -1;
+}
+
+static void RefreshBoardTheme(void)
+{
+    int theme = gTurnControls.boardTheme;
+    if (theme == gLoadedTheme) return;
+    UnloadBoardTextures();
+    for (int type = TILE_FARMLAND; type <= TILE_DESERT; ++type)
+        for (int v = 0; v < kVariantCount[type]; ++v)
+            gTileTextures[type][v] = BuildTerrainTexture((enum TileType)type, v, theme);
+    gOceanTexture = BuildOceanTexture(384, 332, theme);
+    gLoadedTheme = theme;
+}
+
 void LoadRendererAssets(void)
 {
     if (gAssetsLoaded)
@@ -78,13 +102,7 @@ void LoadRendererAssets(void)
         return;
     }
 
-    for (int type = TILE_FARMLAND; type <= TILE_DESERT; type++)
-    {
-        for (int v = 0; v < kVariantCount[type]; ++v)
-            gTileTextures[type][v] = BuildTerrainTexture((enum TileType)type, v);
-    }
-
-    gOceanTexture = BuildOceanTexture(384, 332);
+    RefreshBoardTheme();
 #if defined(__linux__)
     const char *fontPath = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
 #else
@@ -110,13 +128,7 @@ void UnloadRendererAssets(void)
         return;
     }
 
-    for (int type = TILE_FARMLAND; type <= TILE_DESERT; type++)
-    {
-        for (int v = 0; v < kVariantCount[type]; ++v)
-            UnloadTexture(gTileTextures[type][v]);
-    }
-
-    UnloadTexture(gOceanTexture);
+    UnloadBoardTextures();
     if (gUiFontLoaded)
     {
         UnloadFont(gUiFont);
@@ -246,6 +258,7 @@ void DrawMap(const struct Map *map)
         const char *hint = loc("Click or press Space when ready");
         DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), (Color){33, 45, 54, 255});
         DrawCircle(cx, cy - 74, 24, PlayerColor(next));
+        DrawPlayerMark((Vector2){cx, cy - 74}, 16, next);
         DrawCircleLines(cx, cy - 74, 24, RAYWHITE);
         DrawUiText(title, cx - MeasureUiText(title, 38) / 2, cy - 18, 38, RAYWHITE);
         DrawUiText(hint, cx - MeasureUiText(hint, 20) / 2, cy + 44, 20, LIGHTGRAY);
@@ -282,6 +295,8 @@ void DrawMap(const struct Map *map)
         }
     }
 
+    RefreshBoardTheme();
+    const float weatherPhase = gTurnControls.reduceMotion ? 0.0f : (float)GetTime() * 0.65f;
     const Rectangle view = GetBoardViewport();
     BeginScissorMode((int)view.x, (int)view.y, (int)view.width, (int)view.height);
     BeginMode2D(GetBoardCamera());
@@ -295,6 +310,8 @@ void DrawMap(const struct Map *map)
         }
 
         DrawTexturedHex(gOceanTexture, center, animatedRadius * 1.02f);
+        if (!gTurnControls.lowEffects)
+            DrawCoastalWaves(center, animatedRadius, weatherPhase + i * 0.7f);
 
         for (int portIndex = 0; portIndex < PORT_VISUAL_COUNT; portIndex++)
         {
@@ -308,6 +325,8 @@ void DrawMap(const struct Map *map)
         DrawPolyLinesEx(center, HEX_CORNERS, animatedRadius, -30.0f, 3.0f, Fade((Color){54, 91, 102, 255}, 0.92f));
     }
 
+    Vector2 robberCenter = {0};
+    float robberRadius = 0;
     int occurrences[TILE_DESERT + 1] = {0};
     for (int i = 0; i < LAND_TILE_COUNT; i++)
     {
@@ -322,6 +341,8 @@ void DrawMap(const struct Map *map)
         }
 
         DrawTexturedHex(gTileTextures[tile->type][variant], center, animatedRadius);
+        if (!gTurnControls.lowEffects && i % 3 == 0)
+            DrawCloudShadow(center, animatedRadius, weatherPhase + i * 0.7f);
 
         DrawPolyLinesEx(center, HEX_CORNERS, animatedRadius, -30.0f, 2.5f, Fade((Color){81, 65, 49, 255}, 0.95f));
 
@@ -346,7 +367,8 @@ void DrawMap(const struct Map *map)
 
         if (map->thiefTileId == tile->id)
         {
-            DrawThief(center, animatedRadius);
+            robberCenter = uiIsBoardCreationAnimating() ? center : matchEffectsRobberPosition(origin, radius, tile->id);
+            robberRadius = animatedRadius;
         }
 
         if (showPlacementPreviews && gameCanMoveThiefToTile(map, tile->id))
@@ -478,6 +500,7 @@ void DrawMap(const struct Map *map)
         }
     }
 
+    if (robberRadius > 0) DrawThief(robberCenter, robberRadius);
     EndMode2D();
     EndScissorMode();
     if (uiFadeProgress > 0.0f)
@@ -510,6 +533,7 @@ void DrawMap(const struct Map *map)
             }
         }
     }
+    matchEffectsDraw(map, origin, radius);
 }
 
 static void EnsureUiLayerRenderTexture(void)
@@ -703,7 +727,7 @@ static bool GetBoardCreationTransform(struct AxialCoord coord, Vector2 origin, V
         return false;
     }
 
-    if (gTurnControls.reduceMotion)
+    if (gTurnControls.reduceMotion || gTurnControls.lowEffects)
     {
         *animatedCenter = finalCenter;
         *animatedRadius = finalRadius;

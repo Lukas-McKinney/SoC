@@ -18,9 +18,12 @@ struct TurnControls
     bool autoRoll;
     bool reminders;
     bool reduceMotion;
+    bool lowEffects;
+    int boardTheme;
+    int textPercent;
 };
 
-#define DEFAULT_TURN_CONTROLS ((struct TurnControls){"BTWE", false, true, false})
+#define DEFAULT_TURN_CONTROLS ((struct TurnControls){.keys = "BTWE", .reminders = true, .textPercent = 100})
 
 extern struct TurnControls gTurnControls;
 

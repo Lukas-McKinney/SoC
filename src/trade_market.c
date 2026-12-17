@@ -1,6 +1,7 @@
 #include "trade_market.h"
 #include "ai_controller.h"
 #include "game_logic.h"
+#include "game_audio.h"
 #include "match_session.h"
 #include "netplay.h"
 #include "ui_state.h"
@@ -232,6 +233,7 @@ bool tradeApply(struct MatchSession *session, enum PlayerType actor, struct Trad
             return false;
         }
         record(market, actor, command.target, terms);
+        gameAudioTrade();
         matchSessionRefreshStateHash(session);
         tradeCancel(session);
         matchSessionBroadcastState(session);
@@ -302,6 +304,13 @@ void tradeReceive(struct MatchSession *session, int player, const unsigned char 
         memcpy(&view, data + 1, sizeof(view));
         if (tradeMarketValid(&view))
         {
+            // A joining client also receives history. Only cue completion of a live offer.
+            const struct TradeMarket *old = &session->market;
+            if (old->active && !view.active && old->id == view.id && view.count &&
+                (view.count != old->count || memcmp(view.history, old->history, sizeof(view.history)) != 0))
+            {
+                gameAudioTrade();
+            }
             session->market = view;
         }
     }

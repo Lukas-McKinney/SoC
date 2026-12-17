@@ -120,6 +120,9 @@ unsigned long long uiGetTotalPlaytimeSeconds(void);
 unsigned long long uiGetTotalWins(void);
 unsigned long long uiGetTotalLosses(void);
 
+void uiClearActionAnimations(void);
+void uiSkipActionAnimations(void);
+bool uiCardMotionSkipped(void);
 void uiStartDiceRollAnimation(void);
 void uiStartObservedDiceRollAnimation(int total);
 bool uiIsDiceRolling(void);

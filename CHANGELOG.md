@@ -2,6 +2,14 @@
 
 This changelog summarizes user-visible changes from `v0.1.5` to the current `HEAD`.
 
+## v0.4.0
+
+- Choose Classic, Medieval, Winter, Desert or Fantasy terrain with coastal waves and cloud shadows.
+- Identify players by symbols and road patterns. Specialized ports show the resource they accept.
+- Follow production, construction, city upgrades, robber movement, awards and victory. Press Backspace to skip current action effects.
+- Open F1 for larger gameplay text, reduced motion and low effects. The scoreboard now leaves room for F1 at 1024×720.
+- Adjust or mute game sounds, ocean, forest and music independently. All audio is synthesized locally and play continues without an audio device.
+
 ## v0.3.0
 
 - Offer trades to one player or everyone, compare counteroffers and choose one response. Multiplayer now requires protocol 6.

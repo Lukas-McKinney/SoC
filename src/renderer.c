@@ -385,6 +385,10 @@ void HandleMapInput(struct MatchSession *session)
             }
             return;
         }
+        if (submenuOpen && IsMouseButtonDown(MOUSE_BUTTON_LEFT) && gameAudioSettingsPanel(settingsSubmenu, false))
+        {
+            return;
+        }
         if (submenuOpen && IsMouseButtonDown(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, aiSpeedSlider))
         {
             const float normalized = (mouse.x - aiSpeedSlider.x) / aiSpeedSlider.width;
@@ -1199,6 +1203,44 @@ Vector2 AxialToWorld(struct AxialCoord coord, Vector2 origin, float radius)
         origin.y + radius * 1.5f * (float)coord.r};
 }
 
+void DrawPlayerMark(Vector2 center, float radius, enum PlayerType player)
+{
+    if (player == PLAYER_NONE)
+    {
+        return;
+    }
+
+    // Keep the symbol upright and independent of the piece and terrain colors.
+    DrawCircleV(center, radius, RAYWHITE);
+    DrawCircleV(center, radius * 0.85f, BLACK);
+    const float r = radius * 0.60f;
+    const float x = center.x;
+    const float y = center.y;
+    switch (player)
+    {
+    case PLAYER_RED:
+        DrawCircleV(center, r * 0.76f, WHITE);
+        break;
+    case PLAYER_BLUE:
+        DrawTriangle((Vector2){x, y - r}, (Vector2){x - r, y + r * 0.72f},
+                     (Vector2){x + r, y + r * 0.72f}, WHITE);
+        break;
+    case PLAYER_GREEN:
+        DrawLineEx((Vector2){x - r, y}, (Vector2){x + r, y}, r * 0.65f, WHITE);
+        DrawLineEx((Vector2){x, y - r}, (Vector2){x, y + r}, r * 0.65f, WHITE);
+        break;
+    case PLAYER_BLACK:
+        for (int side = -1; side <= 1; side += 2)
+        {
+            const float barX = x + side * r * 0.5f;
+            DrawLineEx((Vector2){barX, y - r * 0.8f}, (Vector2){barX, y + r * 0.8f}, r * 0.55f, WHITE);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 void DrawRoad(Vector2 center, float radius, int sideIndex, enum PlayerType player, bool placed, bool available, bool hovered, float popAmount)
 {
     int aIndex = 0;
@@ -1230,6 +1272,34 @@ void DrawRoad(Vector2 center, float radius, int sideIndex, enum PlayerType playe
         b.y -= popScale;
         DrawLineEx(a, b, bodyWidth - 2, roadColor);
         DrawLineEx(a, b, 2, ColorBrightness(roadColor, 0.32f));
+        // Repeat the same pattern on both sides so reversing the edge preserves ownership.
+        const Vector2 along = Vec2NormalizeSafe((Vector2){b.x - a.x, b.y - a.y});
+        const Vector2 across = {-along.y, along.x};
+        for (int side = -1; side <= 1; side += 2)
+        {
+            const Vector2 point = Vec2Add(mid, Vec2Scale(along, side * 13.5f * popScale));
+            const Color accent = RAYWHITE;
+            if (player == PLAYER_RED)
+            {
+                DrawCircleV(point, 2.3f * popScale, accent);
+            }
+            else if (player == PLAYER_BLUE)
+            {
+                DrawLineEx(Vec2Add(point, Vec2Scale(along, -4 * popScale)),
+                           Vec2Add(point, Vec2Scale(along, 4 * popScale)), 2.5f * popScale, accent);
+            }
+            else
+            {
+                const int count = player == PLAYER_BLACK ? 2 : 1;
+                for (int i = 0; i < count; i++)
+                {
+                    const Vector2 stripe = Vec2Add(point, Vec2Scale(along, (2 * i + 1 - count) * 2.5f * popScale));
+                    DrawLineEx(Vec2Add(stripe, Vec2Scale(across, -3.5f * popScale)),
+                               Vec2Add(stripe, Vec2Scale(across, 3.5f * popScale)), 2.5f * popScale, accent);
+                }
+            }
+        }
+        DrawPlayerMark(mid, 7.0f * popScale, player);
         return;
     }
     DrawLineEx(a, b, bodyWidth, roadColor);
@@ -1310,9 +1380,16 @@ void DrawStructure(Vector2 center, float radius, int cornerIndex, enum PlayerTyp
         DrawTriangle((Vector2){-2, -12}, (Vector2){4, -1}, (Vector2){9, -1}, shade);
         DrawRectangle(-7, 2, 3, 4, window);
     }
-    DrawCircle(0, 5, 3, outline);
-    DrawRectangle(-3, 5, 6, 5, outline);
-    DrawRectangle(-2, 5, 3, 4, window);
+    if (available)
+    {
+        DrawCircle(0, 5, 3, outline);
+        DrawRectangle(-3, 5, 6, 5, outline);
+        DrawRectangle(-2, 5, 3, 4, window);
+    }
+    else
+    {
+        DrawPlayerMark((Vector2){0, 3}, 7.0f, player);
+    }
     rlPopMatrix();
 }
 
@@ -1349,7 +1426,7 @@ static void DrawBeachWedge(Vector2 center, float radius, int sideIndex)
 }
 
 // Draw in a 16-unit square so the silhouettes scale with the harbor.
-static void DrawResourceIcon(enum ResourceType resource, Vector2 center, float size)
+void DrawResourceIcon(enum ResourceType resource, Vector2 center, float size)
 {
     const Color brown = {89, 53, 30, 255};
     rlPushMatrix();
@@ -1679,7 +1756,6 @@ void PlaceRoadOnSharedEdge(struct Map *map, int tileId, int sideIndex, enum Play
     const Vector2 targetCenter = AxialToWorld(kLandCoords[tileId], origin, radius);
     int tax, tay, tbx, tby;
     RendererGetRoadEdgeKey(targetCenter, radius, sideIndex, &tax, &tay, &tbx, &tby);
-    uiRecordRoadPlacement(tax, tay, tbx, tby);
 
     for (int otherTile = 0; otherTile < LAND_TILE_COUNT; otherTile++)
     {
@@ -1779,7 +1855,6 @@ void PlaceSettlementOnSharedCorner(struct Map *map, int tileId, int cornerIndex,
     const Vector2 center = AxialToWorld(kLandCoords[tileId], origin, radius);
     int tx, ty;
     RendererGetCornerKey(center, radius, cornerIndex, &tx, &ty);
-    uiRecordStructurePlacement(tx, ty);
 
     for (int otherTile = 0; otherTile < LAND_TILE_COUNT; otherTile++)
     {

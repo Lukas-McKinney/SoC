@@ -30,6 +30,8 @@ mkdir -p "$APP_MACOS_DIR" "$APP_FRAMEWORKS_DIR"
 cp "$BINARY_PATH" "$APP_BIN"
 chmod +x "$APP_BIN"
 [[ -f README.md ]] && cp README.md "$STAGE_DIR/"
+mkdir -p "$STAGE_DIR/docs"
+cp docs/*.md "$STAGE_DIR/docs/"
 [[ -f LICENSE ]] && cp LICENSE "$STAGE_DIR/"
 
 cat > "$APP_CONTENTS/Info.plist" <<'EOF'

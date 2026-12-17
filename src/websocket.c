@@ -189,8 +189,12 @@ bool websocket_generate_key(char *out, size_t outSize)
     FILE *ur = fopen("/dev/urandom", "rb");
     if (ur != NULL)
     {
-        fread(keyRaw, 1, sizeof(keyRaw), ur);
+        const size_t bytes = fread(keyRaw, 1, sizeof(keyRaw), ur);
         fclose(ur);
+        if (bytes != sizeof(keyRaw))
+        {
+            return false;
+        }
     }
     else
     {

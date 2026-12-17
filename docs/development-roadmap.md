@@ -56,11 +56,12 @@ Existing code supports direct connections, relay rooms, lobby seats, protocol ne
 ## v0.4.0 — Presentation and accessibility
 
 - [x] Show wood, wheat, clay, sheep and ore icons beside the 2:1 port ratio. Keep generic ports labeled 3:1.
-- [ ] Animate production from tiles to the correct hand, construction, upgrades, dice, robber movement, awards and victory. Trigger effects from confirmed events. Skip or accelerate effects without changing action timing or repeating effects after resync.
-- [ ] Add terrain detail, coastal waves, cloud shadows and optional themes. Start with Classic and Medieval. Reuse the theme interface for Winter, Desert and Fantasy. Check number tokens, ports and robber visibility on every terrain.
+- [x] Animate production from tiles to the correct hand, construction, upgrades, dice, robber movement, awards and victory. Trigger effects from confirmed events. Skip or accelerate effects without changing action timing or repeating effects after resync.
+- [x] Add terrain detail, coastal waves, cloud shadows and optional themes. Start with Classic and Medieval. Reuse the theme interface for Winter, Desert and Fantasy. Check number tokens, ports and robber visibility on every terrain.
 - [x] Add a saved Reduce motion option for board setup, construction, development card reveals and dice. Preserve action timing.
-- [ ] Add distinct player patterns and symbols, scalable text and a low-effects mode. Verify the board in grayscale and at the smallest supported window.
-- [ ] Add dice, building, card, trade, turn and victory sounds plus optional ocean, forest and music tracks. Save independent volume and mute settings. Verify play with audio disabled or missing. Record asset licenses and package the assets on each platform.
+- [x] Match player symbols on roads, settlements and cities to the player panels and hotseat handoff screen.
+- [x] Add distinct player patterns, scalable text and a low-effects mode. Verify the board in grayscale and at the smallest supported window.
+- [x] Add dice, building, card, trade, turn and victory sounds plus optional ocean, forest and music tracks. Save independent volume and mute settings. Verify play with audio disabled or missing. Record asset licenses and package the assets on each platform.
 
 ## v0.5.0 — Stronger, fairer AI
 

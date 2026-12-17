@@ -1,3 +1,5 @@
+#include "match_effects.h"
+#include "game_audio.h"
 #include "renderer_ui.h"
 
 #include "game_logic.h"
@@ -401,8 +403,9 @@ void DrawSettingsModal(void)
         DrawRectangleRounded((Rectangle){aiSpeedTrack.x, aiSpeedTrack.y, aiSpeedTrack.width * aiSpeedNormalized, aiSpeedTrack.height}, 0.45f, 8, accent);
         DrawCircleV((Vector2){aiSpeedKnobX, aiSpeedTrack.y + aiSpeedTrack.height * 0.5f}, 9.0f, UiPanelHighlightColor());
         DrawCircleLines((int)aiSpeedKnobX, (int)(aiSpeedTrack.y + aiSpeedTrack.height * 0.5f), 9.0f, borderColor);
-        DrawUiText(TextFormat("%d", aiSpeed), submenuPanel.x + submenuPanel.width * 0.5f - 5.0f, aiSpeedTrack.y - 24.0f, 18, textColor);
+        DrawUiText(TextFormat("%d", aiSpeed), submenuPanel.x + submenuPanel.width - 48.0f, submenuPanel.y + 300.0f, 18, textColor);
 
+        gameAudioSettingsPanel(submenuPanel, true);
         DrawUiText(themeLabel, submenuPanel.x + 24.0f, submenuPanel.y + 64.0f, 16, mutedText);
     }
 
@@ -827,6 +830,7 @@ void DrawPlayerPanel(const struct Map *map)
     const Rectangle panel = GetPlayerPanelBounds();
     const float panelX = panel.x;
     const float panelY = panel.y;
+    matchEffectsSetDestination(player->type, (Vector2){panel.x + panel.width * 0.5f, panel.y + UiScaled(148)});
     const Color panelColor = UiPanelColor();
     const Color borderColor = UiPanelBorderColor();
     const Color textColor = UiTextColor();
@@ -834,26 +838,29 @@ void DrawPlayerPanel(const struct Map *map)
 
     DrawPanelFrame(panel, 0.08f, UiScaled(6.0f), UiScaled(8.0f), 0.10f, panelColor, borderColor);
 
-    DrawLeftUiTextFitted(playerLabel, (Rectangle){panelX + UiScaled(16), panelY + UiScaled(12),
-                         panel.width - UiScaled(32), UiScaled(30)}, 0, 26, 13, 0, UiReadablePlayerColor(player->type));
+    DrawPlayerMark((Vector2){panelX + UiScaled(26), panelY + UiScaled(27)}, UiScaled(10), player->type);
+    DrawLeftUiTextFitted(playerLabel, (Rectangle){panelX + UiScaled(42), panelY + UiScaled(12),
+                         panel.width - UiScaled(58), UiScaled(30)}, 0, 26, 13, 0, UiReadablePlayerColor(player->type));
     DrawUiText(showingPinnedLocalInfo ? loc("Your Hand") : loc("Current Player"), panelX + UiScaled(16.0f), panelY + UiScaled(44.0f), UiScaledFont(16), mutedText);
 
     const int totalVp = gameComputeVictoryPoints(map, player->type);
     const int visibleVp = gameComputeVisibleVictoryPoints(map, player->type);
-    DrawUiText(loc("Victory Points"), panelX + UiScaled(16.0f), panelY + UiScaled(78.0f), UiScaledFont(18), textColor);
     {
         const char *vpLabel = TextFormat("%d (%d)", totalVp, visibleVp);
         const int vpFont = UiScaledFont(24);
         const int vpWidth = MeasureUiText(vpLabel, vpFont);
+        DrawLeftUiTextFitted(loc("Victory Points"), (Rectangle){panelX + UiScaled(16), panelY + UiScaled(72),
+                             panel.width - UiScaled(42) - vpWidth, UiScaled(28)}, 0, 18, 12, 0, textColor);
         DrawUiText(vpLabel, panelX + panel.width - UiScaled(18.0f) - vpWidth, panelY + UiScaled(76.0f), vpFont, textColor);
     }
 
-    DrawUiText(loc("Development Cards"), panelX + UiScaled(16.0f), panelY + UiScaled(108.0f), UiScaledFont(14), mutedText);
     {
         const char *deckCountLabel = TextFormat(loc("%d left"), gameGetDevelopmentDeckCount(map));
         const int deckFont = UiScaledFont(14);
         const int deckCountWidth = MeasureUiText(deckCountLabel, deckFont);
-        const float deckCountX = panelX + panel.width - UiScaled(32.0f) - deckCountWidth;
+        const float deckCountX = panelX + panel.width - UiScaled(18.0f) - deckCountWidth;
+        DrawLeftUiTextFitted(loc("Development Cards"), (Rectangle){panelX + UiScaled(16), panelY + UiScaled(104),
+                             deckCountX - panelX - UiScaled(24), UiScaled(22)}, 0, 14, 10, 0, mutedText);
         const Color deckCountColor = textColor;
         DrawUiText(deckCountLabel, deckCountX, panelY + UiScaled(108.0f), deckFont, deckCountColor);
         DrawUiText(deckCountLabel, deckCountX + UiScaled(0.8f), panelY + UiScaled(108.0f), deckFont, deckCountColor);
@@ -892,7 +899,7 @@ void DrawPlayerPanel(const struct Map *map)
     }
     for (int resource = 0; resource < 5; resource++)
     {
-        const float rowY = panelY + UiScaled(148.0f) + resource * UiScaled(14.0f);
+        const float rowY = panelY + UiScaled(150.0f + resource * 17.0f);
         const char *resourceCountLabel = TextFormat("%d", player->resources[resource]);
         const int resourceFont = UiScaledFont(16);
         const int resourceCountWidth = MeasureUiText(resourceCountLabel, resourceFont);
@@ -939,7 +946,8 @@ void DrawOpponentVictoryBar(const struct Map *map)
         return;
     }
 
-    const float left = GetSettingsButtonBounds().x + GetSettingsButtonBounds().width + UiScaled(12);
+    const Rectangle controls = GetControlsButtonBounds();
+    const float left = controls.x + controls.width + UiScaled(12);
     const float right = GetPlayerPanelBounds().x - UiScaled(12);
     const float space = right - left - labelWidth - padding * 3 - (displayedPlayerCount - 1) * slotGap;
     slotWidth = fminf(slotWidth, floorf(space / displayedPlayerCount));
@@ -964,20 +972,22 @@ void DrawOpponentVictoryBar(const struct Map *map)
             bar.y + UiScaled(8.0f),
             slotWidth,
             slotHeight};
+        matchEffectsSetDestination(displayedPlayer, (Vector2){slot.x + UiScaled(17), slot.y + UiScaled(13)});
         const char *name = ScoreboardPlayerName(map, displayedPlayer);
         const char *score = TextFormat("%d", gameComputeVisibleVictoryPoints(map, displayedPlayer));
         const int scoreFont = UiScaledFont(22);
         const int scoreWidth = MeasureUiText(score, scoreFont);
-        const float scorePadding = UiScaled(14.0f);
-        const float nameGap = UiScaled(10.0f);
+        const float scorePadding = UiScaled(7.0f);
+        const float nameGap = UiScaled(5.0f);
         const Rectangle nameBounds = {
-            slot.x + UiScaled(12.0f),
+            slot.x + UiScaled(32.0f),
             slot.y,
-            slot.width - UiScaled(12.0f) - scorePadding - (float)scoreWidth - nameGap,
+            slot.width - UiScaled(32.0f) - scorePadding - (float)scoreWidth - nameGap,
             UiScaled(26)};
 
         DrawRectangleRounded(slot, 0.24f, 8, Fade(UiReadablePlayerColor(displayedPlayer), IsDarkUiTheme() ? 0.26f : 0.18f));
         DrawRectangleLinesEx(slot, 1.5f, Fade(UiReadablePlayerColor(displayedPlayer), 0.85f));
+        DrawPlayerMark((Vector2){slot.x + UiScaled(17), slot.y + UiScaled(13)}, UiScaled(9), displayedPlayer);
         if (nameBounds.width > 0.0f)
         {
             BeginScissorMode((int)nameBounds.x,
@@ -1425,7 +1435,7 @@ void DrawDevelopmentCardDrawAnimation(const struct Map *map)
         }
     }
 
-    if (gTurnControls.reduceMotion)
+    if (gTurnControls.reduceMotion || gTurnControls.lowEffects || uiCardMotionSkipped())
     {
         currentCard = focusCard;
     }
@@ -1635,7 +1645,7 @@ void DrawTurnPanel(const struct Map *map)
     const bool victoryOverlayVisible = uiIsVictoryOverlayVisible();
     const Rectangle dieA = {panel.x + UiScaled(20.0f), panel.y + UiScaled(76.0f), UiScaled(54.0f), UiScaled(54.0f)};
     const Rectangle dieB = {panel.x + UiScaled(84.0f), panel.y + UiScaled(76.0f), UiScaled(54.0f), UiScaled(54.0f)};
-    const bool animateDice = uiIsDiceRolling() && !gTurnControls.reduceMotion;
+    const bool animateDice = uiIsDiceRolling() && uiGetDisplayedDieA() != 0;
     const int shownTotal = uiIsDiceRolling() ? (uiGetDisplayedDieA() + uiGetDisplayedDieB()) : map->lastDiceRoll;
     const char *turnTitle = TextFormat("%s: %s", loc("Turn"), PlayerName(map->currentPlayer));
     const float headerTextY = panel.y + UiScaled(28.0f);
@@ -1910,7 +1920,7 @@ static float UiScaled(float value)
 
 static int UiScaledFont(int fontSize)
 {
-    return (int)roundf((float)fontSize * GameplayUiScale());
+    return (int)roundf(fontSize * GameplayUiScale() * gTurnControls.textPercent / 100.0f);
 }
 
 static Color UiPanelColor(void)
@@ -1995,11 +2005,11 @@ static Color UiReadablePlayerColor(enum PlayerType player)
 
 static void DrawPanelFrame(Rectangle panel, float roundness, float shadowOffsetX, float shadowOffsetY, float shadowAlpha, Color fill, Color border)
 {
-    DrawRectangleRounded(
-        (Rectangle){panel.x + shadowOffsetX, panel.y + shadowOffsetY, panel.width, panel.height},
-        roundness,
-        8,
-        Fade(BLACK, shadowAlpha));
+    if (!gTurnControls.lowEffects)
+    {
+        DrawRectangleRounded((Rectangle){panel.x + shadowOffsetX, panel.y + shadowOffsetY, panel.width, panel.height},
+                             roundness, 8, Fade(BLACK, shadowAlpha));
+    }
     DrawRectangleRounded(panel, roundness, 8, fill);
     DrawRectangleLinesEx(panel, 2.0f, border);
 }
@@ -2007,7 +2017,7 @@ static void DrawPanelFrame(Rectangle panel, float roundness, float shadowOffsetX
 static void DrawCenteredUiTextFitted(const char *text, Rectangle bounds, int preferredFontSize, int minFontSize, float yOffset, Color color)
 {
     const int scaledPreferredFontSize = UiScaledFont(preferredFontSize);
-    const int scaledMinFontSize = UiScaledFont(minFontSize);
+    const int scaledMinFontSize = (int)UiScaled(minFontSize);
     const int fontSize = FitUiTextFontSize(text, scaledPreferredFontSize, scaledMinFontSize, (int)bounds.width - (int)UiScaled(18.0f));
     const int textWidth = MeasureUiText(text, fontSize);
     DrawUiText(
@@ -2021,7 +2031,7 @@ static void DrawCenteredUiTextFitted(const char *text, Rectangle bounds, int pre
 static void DrawLeftUiTextFitted(const char *text, Rectangle bounds, float padding, int preferredFontSize, int minFontSize, float yOffset, Color color)
 {
     const int scaledPreferredFontSize = UiScaledFont(preferredFontSize);
-    const int scaledMinFontSize = UiScaledFont(minFontSize);
+    const int scaledMinFontSize = (int)UiScaled(minFontSize);
     const int fontSize = FitUiTextFontSize(text, scaledPreferredFontSize, scaledMinFontSize, (int)(bounds.width - padding * 2.0f));
     DrawUiText(
         text,
@@ -2088,8 +2098,11 @@ static void DrawTurnActionButton(Rectangle bounds, const char *label, int fontSi
     const float labelX = body.x + body.width * 0.5f - labelWidth * 0.5f;
     const float labelY = body.y + body.height * 0.5f - (float)fittedFontSize * 0.48f + pressAmount * UiScaled(1.0f);
 
-    DrawRectangleRounded(shadow, 0.22f, 8, Fade(BLACK, 0.10f + hoverAmount * 0.08f - pressAmount * 0.03f));
-    if (hoverAmount > 0.01f || pressAmount > 0.01f || pulseAmount > 0.01f)
+    if (!gTurnControls.lowEffects)
+    {
+        DrawRectangleRounded(shadow, 0.22f, 8, Fade(BLACK, 0.10f + hoverAmount * 0.08f - pressAmount * 0.03f));
+    }
+    if (!gTurnControls.lowEffects && (hoverAmount > 0.01f || pressAmount > 0.01f || pulseAmount > 0.01f))
     {
         DrawRectangleRounded(glow, 0.24f, 8, Fade(glowColor, hoverAmount * 0.10f + pressAmount * 0.16f + pulseAmount * 0.20f));
     }

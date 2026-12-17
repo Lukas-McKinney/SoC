@@ -71,6 +71,7 @@ struct MatchSession
     uint32_t privateRandom;
     uint32_t localTurn;
     struct Map beforePlacement;
+    struct Map beforePrediction;
     uint32_t placementHash;
     bool placementUndoAvailable;
     struct BoardLayout layout;

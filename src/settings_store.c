@@ -32,6 +32,7 @@ void settingsStoreLoadDefaults(struct PersistedSettings *settings)
     settings->language = UI_LANGUAGE_ENGLISH;
     settings->aiSpeed = 3;
     settings->controls = DEFAULT_TURN_CONTROLS;
+    settings->audio = DEFAULT_GAME_AUDIO_SETTINGS;
     settings->aiDifficulty = AI_DIFFICULTY_MEDIUM;
     settings->humanColor = PLAYER_RED;
     settings->totalPlaytimeSeconds = 0ULL;
@@ -157,6 +158,26 @@ bool settingsStoreLoad(struct PersistedSettings *settings)
             settings->controls.reduceMotion = strcmp(value, "1") == 0;
             loaded = true;
         }
+        else if (strcmp(key, "board_theme") == 0 && value[0] >= '0' && value[0] <= '4' && !value[1])
+        {
+            settings->controls.boardTheme = value[0] - '0';
+            loaded = true;
+        }
+        else if (strcmp(key, "low_effects") == 0)
+        {
+            settings->controls.lowEffects = strcmp(value, "1") == 0;
+            loaded = true;
+        }
+        else if (strcmp(key, "text_percent") == 0 &&
+                 (!strcmp(value, "100") || !strcmp(value, "110") || !strcmp(value, "120")))
+        {
+            settings->controls.textPercent = atoi(value);
+            loaded = true;
+        }
+        else if (gameAudioLoadSetting(&settings->audio, key, value))
+        {
+            loaded = true;
+        }
         else if (strcmp(key, "ai_speed") == 0)
         {
             const int parsed = atoi(value);
@@ -267,6 +288,9 @@ bool settingsStoreSave(const struct PersistedSettings *settings)
     fprintf(file, "turn_keys=%s\nauto_roll=%d\nend_reminders=%d\n", settings->controls.keys,
             settings->controls.autoRoll, settings->controls.reminders);
     fprintf(file, "reduce_motion=%d\n", settings->controls.reduceMotion);
+    fprintf(file, "board_theme=%d\nlow_effects=%d\ntext_percent=%d\n",
+            settings->controls.boardTheme, settings->controls.lowEffects, settings->controls.textPercent);
+    gameAudioSaveSettings(&settings->audio, file);
     fprintf(file, "ai_speed=%d\n", settings->aiSpeed);
     fprintf(file, "ai_difficulty=%s\n", difficulty_label(settings->aiDifficulty));
     fprintf(file, "human_color=%s\n", player_color_label(settings->humanColor));
@@ -301,6 +325,7 @@ bool settingsStoreSaveCurrent(void)
     settings.language = locGetLanguage();
     settings.aiSpeed = uiGetAiSpeedSetting();
     settings.controls = gTurnControls;
+    settings.audio = gGameAudioSettings;
     settings.aiDifficulty = MainMenuGetAiDifficulty();
     settings.humanColor = MainMenuGetHumanColor();
     settings.totalPlaytimeSeconds = uiGetTotalPlaytimeSeconds();

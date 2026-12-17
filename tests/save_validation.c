@@ -1,4 +1,5 @@
 #include "local_save.h"
+#include "settings_store.h"
 #include "game_logic.h"
 #include "map_snapshot.h"
 #include "renderer_ui.h"
@@ -36,10 +37,43 @@ static void reject_damage(struct MatchSession *session, long offset)
     assert(!memcmp(&before, session, sizeof(before)));
 }
 
+static void check_preferences(void)
+{
+    struct PersistedSettings saved, loaded;
+    settingsStoreLoadDefaults(&saved);
+    assert(saved.controls.textPercent == 100 && !saved.controls.lowEffects);
+    saved.controls.boardTheme = 4;
+    saved.controls.textPercent = 120;
+    saved.controls.reduceMotion = saved.controls.lowEffects = true;
+    for (int i = 0; i < 4; i++)
+    {
+        saved.audio.volumes[i] = 15 * i;
+        saved.audio.muted[i] = i % 2;
+    }
+    assert(settingsStoreSave(&saved) && settingsStoreLoad(&loaded));
+    assert(loaded.controls.boardTheme == 4 && loaded.controls.textPercent == 120);
+    assert(loaded.controls.reduceMotion && loaded.controls.lowEffects);
+    for (int i = 0; i < 4; i++)
+    {
+        assert(loaded.audio.volumes[i] == saved.audio.volumes[i]);
+        assert(loaded.audio.muted[i] == saved.audio.muted[i]);
+    }
+    FILE *file = fopen(settingsStorePath(), "w");
+    assert(file);
+    fputs("reduce_motion=1\nboard_theme=9\ntext_percent=-1\naudio_music_volume=101\n", file);
+    assert(fclose(file) == 0 && settingsStoreLoad(&loaded));
+    assert(loaded.controls.reduceMotion && !loaded.controls.lowEffects);
+    assert(loaded.controls.boardTheme == 0 && loaded.controls.textPercent == 100);
+    assert(loaded.audio.volumes[3] == DEFAULT_GAME_AUDIO_SETTINGS.volumes[3]);
+    assert(remove(settingsStorePath()) == 0);
+}
+
 int main(void)
 {
     char directory[] = "/tmp/soc-save-XXXXXX";
     assert(mkdtemp(directory) && chdir(directory) == 0);
+    assert(setenv("HOME", directory, 1) == 0);
+    check_preferences();
     struct MatchSession session;
     matchSessionInit(&session);
     matchSessionSetActive(&session);

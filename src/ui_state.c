@@ -1,3 +1,4 @@
+#include "match_effects.h"
 #include "ui_state.h"
 #include "debug_log.h"
 #include "game_action.h"
@@ -80,6 +81,8 @@ static bool gDiceRollAnimationSubmitsAction = true;
 static double gDiceRollStartTime = 0.0;
 static double gLastDiceShuffleTime = 0.0;
 static double gDiceRevealBlockUntil = 0.0;
+static bool gSkipDiceVisual = false;
+static bool gSkipCardVisual = false;
 static int gPendingDieA = 1;
 static int gPendingDieB = 1;
 static int gDisplayedDieA = 1;
@@ -175,6 +178,7 @@ void initUiState(void)
 
 void uiResetForNewGame(void)
 {
+    matchEffectsClear();
     tradeUiReset();
     reset_ui_state(false);
 }
@@ -296,6 +300,7 @@ static void reset_ui_state(bool resetTheme)
     gLastStructurePlacementTime = -1.0;
     gDiceRolling = false;
     gDiceRevealBlockUntil = 0.0;
+    gSkipDiceVisual = false;
     gDisplayedDieA = 1;
     gDisplayedDieB = 1;
     gHotseatViewer = PLAYER_NONE;
@@ -1039,6 +1044,27 @@ unsigned long long uiGetTotalLosses(void)
     return gCommittedTotalLosses;
 }
 
+void uiClearActionAnimations(void)
+{
+    gDiceRolling = false;
+    gDiceRevealBlockUntil = 0.0;
+    gDevelopmentCardDrawAnimating = false;
+    uiSkipActionAnimations();
+}
+
+void uiSkipActionAnimations(void)
+{
+    gSkipDiceVisual = true;
+    gSkipCardVisual = true;
+    gLastRoadPlacementTime = -1.0;
+    gLastStructurePlacementTime = -1.0;
+    if (!gDiceRollAnimationSubmitsAction)
+    {
+        gDisplayedDieA = gPendingDieA;
+        gDisplayedDieB = gPendingDieB;
+    }
+}
+
 void uiStartDiceRollAnimation(void)
 {
     struct MatchSession *session = matchSessionGetActiveMutable();
@@ -1047,6 +1073,7 @@ void uiStartDiceRollAnimation(void)
                                   : GetRandomValue(1, 6) + GetRandomValue(1, 6);
 
     gDiceRolling = true;
+    gSkipDiceVisual = false;
     gDiceRollAnimationSubmitsAction = true;
     gDiceRollStartTime = GetTime();
     gLastDiceShuffleTime = 0.0;
@@ -1068,10 +1095,11 @@ void uiStartObservedDiceRollAnimation(int total)
     }
 
     gDiceRolling = true;
+    gSkipDiceVisual = false;
     gDiceRollAnimationSubmitsAction = false;
+    gDiceRevealBlockUntil = 0.0;
     gDiceRollStartTime = GetTime();
     gLastDiceShuffleTime = 0.0;
-    gDiceRevealBlockUntil = 0.0;
     choose_canonical_dice_faces(total, &gPendingDieA, &gPendingDieB);
     gDisplayedDieA = GetRandomValue(1, 6);
     gDisplayedDieB = GetRandomValue(1, 6);
@@ -1093,19 +1121,25 @@ bool uiIsDiceRevealBlockingAi(void)
 
 int uiGetDisplayedDieA(void)
 {
-    return gTurnControls.reduceMotion && gDiceRolling ? 0 : gDisplayedDieA;
+    return (gTurnControls.reduceMotion || gTurnControls.lowEffects || gSkipDiceVisual) && gDiceRolling ? 0 : gDisplayedDieA;
 }
 
 int uiGetDisplayedDieB(void)
 {
-    return gTurnControls.reduceMotion && gDiceRolling ? 0 : gDisplayedDieB;
+    return (gTurnControls.reduceMotion || gTurnControls.lowEffects || gSkipDiceVisual) && gDiceRolling ? 0 : gDisplayedDieB;
 }
 
 void uiStartDevelopmentCardDrawAnimation(enum DevelopmentCardType type)
 {
+    gSkipCardVisual = false;
     gDevelopmentCardDrawAnimating = true;
     gDevelopmentCardDrawAnimationStartTime = GetTime();
     gAnimatedDevelopmentCardType = type;
+}
+
+bool uiCardMotionSkipped(void)
+{
+    return gSkipCardVisual;
 }
 
 bool uiIsDevelopmentCardDrawAnimating(void)
@@ -1376,7 +1410,7 @@ void uiRecordRoadPlacement(int ax, int ay, int bx, int by)
 
 float uiGetRoadPlacementPopAmount(int ax, int ay, int bx, int by)
 {
-    if (gTurnControls.reduceMotion || gLastRoadPlacementTime < 0.0)
+    if (gTurnControls.reduceMotion || gTurnControls.lowEffects || gLastRoadPlacementTime < 0.0)
     {
         return 0.0f;
     }
@@ -1408,7 +1442,7 @@ float uiGetStructurePlacementPopAmount(int x, int y)
 {
     const double duration = 0.42;
 
-    if (gTurnControls.reduceMotion || gLastStructurePlacementTime < 0.0)
+    if (gTurnControls.reduceMotion || gTurnControls.lowEffects || gLastStructurePlacementTime < 0.0)
     {
         return 0.0f;
     }

@@ -176,6 +176,7 @@ static void LoadPersistedSettings(void)
     locSetLanguage(settings.language);
     uiSetAiSpeedSetting(settings.aiSpeed);
     gTurnControls = settings.controls;
+    gGameAudioSettings = settings.audio;
     MainMenuSetAiDifficulty(settings.aiDifficulty);
     MainMenuSetHumanColor(settings.humanColor);
     uiSetProfileName(settings.profileName);

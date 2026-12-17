@@ -69,6 +69,8 @@ void PlaceSettlementOnSharedCorner(struct Map *map, int tileId, int cornerIndex,
 Camera2D GetBoardCamera(void);
 Rectangle GetBoardViewport(void);
 void AdjustBoardCamera(Vector2 cursor, float wheel, Vector2 drag);
+void DrawResourceIcon(enum ResourceType resource, Vector2 center, float size);
+void DrawPlayerMark(Vector2 center, float radius, enum PlayerType player);
 void DrawRoad(Vector2 center, float radius, int sideIndex, enum PlayerType player, bool placed, bool available, bool hovered, float popAmount);
 void DrawStructure(Vector2 center, float radius, int cornerIndex, enum PlayerType player, enum StructureType structure, bool available, bool hovered, float popAmount);
 void DrawPort(const struct PortVisual *port, Vector2 center, float radius);

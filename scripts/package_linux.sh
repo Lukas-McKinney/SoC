@@ -23,6 +23,8 @@ raylib="$work/raylib-5.5_linux_amd64"
 make TARGET="$stage/settlers" RAYLIB_CFLAGS="-O2 -I$raylib/include" \
     RAYLIB_LIBS="$raylib/lib/libraylib.a -lm -ldl" all
 cp LICENSE README.md "$stage/"
+mkdir -p "$stage/docs"
+cp docs/*.md "$stage/docs/"
 cp "$raylib/LICENSE" "$stage/LICENSE-raylib"
 cat > "$stage/PLAY.txt" <<'PLAY'
 Start the game from this folder with ./settlers

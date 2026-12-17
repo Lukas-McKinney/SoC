@@ -2,11 +2,19 @@
 
 Raylib-based Settlers of Catan prototype with procedural board rendering, playable match flow, hotseat support, and single-player AI opponents.
 
-## v0.4.0 development
+## v0.4.0
 
-Specialized ports show a resource icon beside **2:1**. Generic ports still show **3:1**.
+Open **Settings** from the main menu or **Esc → Settings** during a match. Under **Volume**, drag a slider or click **Muted** to turn a channel on. Changes save automatically.
 
-Press **F1** during play and enable **Reduce motion** for stationary tiles, roads, buildings and development card reveals. Dice stay blank while rolling and show the result at the usual time. Press **F1** or **Esc** to save.
+Press **F1** during play for more controls. Choose a tab, then press **F1** or **Esc** to save and close.
+
+- **Display** cycles through Classic, Medieval, Winter, Desert and Fantasy boards. Set game text to 100%, 110% or 120%. Long labels shrink to fit. **Low effects** removes weather, several shadows and action effects. **Reduce motion** keeps setup, construction, card reveals and dice still while preserving action timing.
+- **Audio** controls volume and mute separately for game sounds, ocean, forest and music. Only game sounds are on by default. See [audio and licensing](docs/audio.md).
+- **Turn controls** keeps the shortcut, automatic roll, reminder and Reduce motion settings.
+
+Follow the resource icons from producing tiles to player hands or score panels. **Backspace** skips current action effects without advancing the turn. Dice stay blank until the normal reveal time when motion is suppressed.
+
+Match road patterns and the symbols on roads, settlements and cities to the player panels and hotseat handoff screen. Red uses a dot, blue a triangle, green a plus and black two bars. Specialized ports show a resource icon beside **2:1**. Generic ports show **3:1**.
 
 ## v0.3.0
 
@@ -244,7 +252,7 @@ make RAYLIB_CFLAGS="..." RAYLIB_LIBS="..." OPENSSL_CFLAGS="..." OPENSSL_LIBS="..
 2. Select **Open Lobby**, then **Copy Invite**. Share the invitation privately. An occupied room can cause the host to generate a replacement code.
 3. In **Multiplayer → Join**, choose **Paste Invite** or press Ctrl+V. Check the endpoint and room before joining. Each human selects **Ready**, then the host selects **Start Match**.
 
-Use matching v0.3.0 clients. See the [private room guide](docs/remote-play.md) for verified WSS, spectators, chat, automatic rejoining and host checkpoints.
+Use matching v0.4.0 clients. See the [private room guide](docs/remote-play.md) for verified WSS, spectators, chat, automatic rejoining and host checkpoints.
 
 ## Internet Relay
 
@@ -334,11 +342,7 @@ The current suite covers:
 - turn-state legality for buy/trade actions (post-roll and no pending thief/discard)
 - robber steal weighting by card counts
 
-At the time of the latest update, the suite passes:
-
-```text
-16/16 rule tests passed
-```
+Run `make layout-test` with a graphical display to check the HUD, theme contrast, grayscale player marks and input. Run `./layout_test preview` to capture screenshots. On Linux, `make save-test` also verifies the display and audio preferences in a temporary home directory.
 
 ## Share Build With Friends (Windows + macOS)
 
@@ -346,12 +350,12 @@ Release packages include Raylib.
 
 ### Linux package
 
-Download the Linux x86-64 archive and checksum from [Releases](https://github.com/Lukas-McKinney/SoC/releases). Use a desktop with X11 or XWayland, OpenGL 3.3 and OpenSSL 3. For v0.3.0, run these commands from your downloads folder.
+Download the Linux x86-64 archive and checksum from [Releases](https://github.com/Lukas-McKinney/SoC/releases). Use a desktop with X11 or XWayland, OpenGL 3.3 and OpenSSL 3. For v0.4.0, run these commands from your downloads folder.
 
 ```bash
-sha256sum -c SoC-v0.3.0-linux-x86_64.sha256.txt
-tar -xzf SoC-v0.3.0-linux-x86_64.tar.gz
-cd SoC-v0.3.0-linux-x86_64
+sha256sum -c SoC-v0.4.0-linux-x86_64.sha256.txt
+tar -xzf SoC-v0.4.0-linux-x86_64.tar.gz
+cd SoC-v0.4.0-linux-x86_64
 ./settlers
 ```
 

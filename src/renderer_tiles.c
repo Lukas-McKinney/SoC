@@ -267,7 +267,69 @@ static void DrawDunes(Image *canvas)
     Ridge(canvas, 351, 29, 0, 0xe7c7ac);
 }
 
-Texture2D BuildTerrainTexture(enum TileType type, int variant)
+// Keep resource-specific silhouettes recognizable across all palettes.
+static void ApplyTheme(Image *canvas, int theme, bool ocean)
+{
+    static const Color tints[] = {
+        {255, 255, 255, 255}, {240, 218, 180, 255},
+        {186, 218, 242, 255}, {250, 199, 144, 255},
+        {190, 160, 252, 255}
+    };
+    if (theme <= 0 || theme >= (int)(sizeof(tints) / sizeof(tints[0])))
+        return;
+
+    Color tint = tints[theme];
+    for (int y = 0; y < canvas->height; ++y)
+    {
+        for (int x = 0; x < canvas->width; ++x)
+        {
+            Color pixel = GetImageColor(*canvas, x, y);
+            pixel.r = (unsigned char)((pixel.r * 3 + tint.r) / 4);
+            pixel.g = (unsigned char)((pixel.g * 3 + tint.g) / 4);
+            pixel.b = (unsigned char)((pixel.b * 3 + tint.b) / 4);
+            ImageDrawPixel(canvas, x, y, pixel);
+        }
+    }
+
+    if (ocean) return;
+    if (theme == 1)
+    {
+        // Weathered engraving texture on the medieval illustrations.
+        for (int y = 9; y < canvas->height; y += 14)
+            for (int x = (y * 17) % 31; x < canvas->width; x += 31)
+                ImageDrawLine(canvas, x, y, x + 7, y + 3, (Color){80, 56, 38, 42});
+    }
+    else if (theme == 2)
+    {
+        for (int i = 0; i < 80; ++i)
+        {
+            int x = (i * 97 + 31) % canvas->width;
+            int y = 145 + (i * 53) % (canvas->height - 145);
+            ImageDrawCircle(canvas, x, y, 3 + i % 5, (Color){237, 247, 255, 180});
+        }
+    }
+    else if (theme == 3)
+    {
+        for (int i = 0; i < 18; ++i)
+        {
+            int x = (i * 73) % canvas->width;
+            int y = 260 + (i * 41) % 156;
+            ImageDrawLineEx(canvas, (Vector2){x, y}, (Vector2){x + 22, y + 4}, 2,
+                            (Color){255, 220, 160, 140});
+        }
+    }
+    else if (theme == 4)
+    {
+        for (int i = 0; i < 6; ++i)
+        {
+            int x = 25 + (i * 61) % 300, y = 265 + (i * 43) % 120;
+            Facet(canvas, x, y - 16, x - 8, y, x, y + 9, 0xc3b7ff);
+            Facet(canvas, x, y - 16, x + 8, y, x, y + 9, 0x8570db);
+        }
+    }
+}
+
+Texture2D BuildTerrainTexture(enum TileType type, int variant, int theme)
 {
     static const unsigned int sky[] = {0xe7ce88, 0xd3dbb3, 0xdeb494, 0xa2c1ac, 0xc2cfda, 0xe2c8bc};
     Image canvas = GenImageColor(360, 416, Ink(sky[type]));
@@ -310,6 +372,7 @@ Texture2D BuildTerrainTexture(enum TileType type, int variant)
         break;
     case TILE_DESERT: DrawDunes(&canvas); break;
     }
+    ApplyTheme(&canvas, theme, false);
     Texture2D texture = LoadTextureFromImage(canvas);
     UnloadImage(canvas);
     GenTextureMipmaps(&texture);
@@ -317,7 +380,7 @@ Texture2D BuildTerrainTexture(enum TileType type, int variant)
     return texture;
 }
 
-Texture2D BuildOceanTexture(int width, int height)
+Texture2D BuildOceanTexture(int width, int height, int theme)
 {
     Image sea = GenImageColor(width, height, Ink(0x648e9a));
     for (int i = 0; i < 6; ++i)
@@ -331,6 +394,7 @@ Texture2D BuildOceanTexture(int width, int height)
         ImageDrawLineEx(&sea, (Vector2){x, y}, (Vector2){x + 14, y - 6}, 4, foam);
         ImageDrawLineEx(&sea, (Vector2){x + 14, y - 6}, (Vector2){x + 32, y}, 4, foam);
     }
+    ApplyTheme(&sea, theme, true);
     Texture2D texture = LoadTextureFromImage(sea);
     UnloadImage(sea);
     GenTextureMipmaps(&texture);
@@ -389,4 +453,29 @@ void DrawTexturedHex(Texture2D texture, Vector2 center, float radius)
 
     rlEnd();
     rlSetTexture(0);
+}
+
+
+void DrawCoastalWaves(Vector2 center, float radius, float phase)
+{
+    for (int i = 0; i < 5; ++i)
+    {
+        float x = center.x + radius * (0.25f * sinf(phase + i * 2.4f));
+        float y = center.y + radius * (0.22f * i - 0.44f);
+        float width = radius * 0.28f;
+        Vector2 a = {x - width, y}, b = {x, y - radius * 0.05f};
+        Vector2 c = {x + width, y};
+        Color foam = Fade(RAYWHITE, 0.28f + 0.12f * sinf(phase + i));
+        DrawLineEx(a, b, 1.5f, foam);
+        DrawLineEx(b, c, 1.5f, foam);
+    }
+}
+
+void DrawCloudShadow(Vector2 center, float radius, float phase)
+{
+    float x = center.x + radius * 0.25f * sinf(phase);
+    float y = center.y - radius * 0.38f;
+    DrawEllipse((int)x, (int)y, radius * 0.29f, radius * 0.10f, Fade(BLACK, 0.10f));
+    DrawEllipse((int)(x + radius * 0.17f), (int)(y + radius * 0.04f),
+                radius * 0.18f, radius * 0.09f, Fade(BLACK, 0.08f));
 }

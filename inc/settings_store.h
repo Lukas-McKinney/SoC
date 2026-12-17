@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 
+#include "game_audio.h"
 #include "localization.h"
 #include "player.h"
 #include "ui_state.h"
@@ -15,6 +16,7 @@ struct PersistedSettings
     enum UiLanguage language;
     int aiSpeed;
     struct TurnControls controls;
+    struct GameAudioSettings audio;
     enum AiDifficulty aiDifficulty;
     enum PlayerType humanColor;
     unsigned long long totalPlaytimeSeconds;
