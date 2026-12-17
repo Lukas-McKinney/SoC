@@ -152,6 +152,11 @@ bool settingsStoreLoad(struct PersistedSettings *settings)
             *setting = strcmp(value, "1") == 0;
             loaded = true;
         }
+        else if (strcmp(key, "reduce_motion") == 0)
+        {
+            settings->controls.reduceMotion = strcmp(value, "1") == 0;
+            loaded = true;
+        }
         else if (strcmp(key, "ai_speed") == 0)
         {
             const int parsed = atoi(value);
@@ -261,6 +266,7 @@ bool settingsStoreSave(const struct PersistedSettings *settings)
     fprintf(file, "language=%s\n", language_label(settings->language));
     fprintf(file, "turn_keys=%s\nauto_roll=%d\nend_reminders=%d\n", settings->controls.keys,
             settings->controls.autoRoll, settings->controls.reminders);
+    fprintf(file, "reduce_motion=%d\n", settings->controls.reduceMotion);
     fprintf(file, "ai_speed=%d\n", settings->aiSpeed);
     fprintf(file, "ai_difficulty=%s\n", difficulty_label(settings->aiDifficulty));
     fprintf(file, "human_color=%s\n", player_color_label(settings->humanColor));

@@ -1093,12 +1093,12 @@ bool uiIsDiceRevealBlockingAi(void)
 
 int uiGetDisplayedDieA(void)
 {
-    return gDisplayedDieA;
+    return gTurnControls.reduceMotion && gDiceRolling ? 0 : gDisplayedDieA;
 }
 
 int uiGetDisplayedDieB(void)
 {
-    return gDisplayedDieB;
+    return gTurnControls.reduceMotion && gDiceRolling ? 0 : gDisplayedDieB;
 }
 
 void uiStartDevelopmentCardDrawAnimation(enum DevelopmentCardType type)
@@ -1376,7 +1376,7 @@ void uiRecordRoadPlacement(int ax, int ay, int bx, int by)
 
 float uiGetRoadPlacementPopAmount(int ax, int ay, int bx, int by)
 {
-    if (gLastRoadPlacementTime < 0.0)
+    if (gTurnControls.reduceMotion || gLastRoadPlacementTime < 0.0)
     {
         return 0.0f;
     }
@@ -1408,7 +1408,7 @@ float uiGetStructurePlacementPopAmount(int x, int y)
 {
     const double duration = 0.42;
 
-    if (gLastStructurePlacementTime < 0.0)
+    if (gTurnControls.reduceMotion || gLastStructurePlacementTime < 0.0)
     {
         return 0.0f;
     }

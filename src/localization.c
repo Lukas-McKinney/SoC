@@ -478,44 +478,6 @@ const char *locResourceShort(enum ResourceType resource)
     }
 }
 
-const char *locPortResourceShort(enum ResourceType resource)
-{
-    if (gCurrentLanguage == UI_LANGUAGE_GERMAN)
-    {
-        switch (resource)
-        {
-        case RESOURCE_WOOD:
-            return "H";
-        case RESOURCE_WHEAT:
-            return "G";
-        case RESOURCE_CLAY:
-            return "L";
-        case RESOURCE_SHEEP:
-            return "W";
-        case RESOURCE_STONE:
-            return "E";
-        default:
-            return "";
-        }
-    }
-
-    switch (resource)
-    {
-    case RESOURCE_WOOD:
-        return "W";
-    case RESOURCE_WHEAT:
-        return "H";
-    case RESOURCE_CLAY:
-        return "C";
-    case RESOURCE_SHEEP:
-        return "S";
-    case RESOURCE_STONE:
-        return "O";
-    default:
-        return "";
-    }
-}
-
 const char *locDevelopmentCardTitle(enum DevelopmentCardType type)
 {
     if (gCurrentLanguage == UI_LANGUAGE_GERMAN)

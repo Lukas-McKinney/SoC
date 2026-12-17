@@ -6,6 +6,7 @@
 #include "renderer_internal.h"
 #include "renderer_tiles.h"
 #include "ui_state.h"
+#include "turn_controls.h"
 
 #include <math.h>
 #include <raylib.h>
@@ -700,6 +701,13 @@ static bool GetBoardCreationTransform(struct AxialCoord coord, Vector2 origin, V
     if (animatedCenter == NULL || animatedRadius == NULL)
     {
         return false;
+    }
+
+    if (gTurnControls.reduceMotion)
+    {
+        *animatedCenter = finalCenter;
+        *animatedRadius = finalRadius;
+        return true;
     }
 
     if (globalTime <= delay)

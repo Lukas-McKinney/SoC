@@ -23,7 +23,6 @@ bool locParseLanguage(const char *value, enum UiLanguage *language);
 const char *locPlayerName(enum PlayerType player);
 const char *locResourceName(enum ResourceType resource);
 const char *locResourceShort(enum ResourceType resource);
-const char *locPortResourceShort(enum ResourceType resource);
 const char *locDevelopmentCardTitle(enum DevelopmentCardType type);
 const char *locDevelopmentCardDescription(enum DevelopmentCardType type);
 const char *locAiDifficultyLabel(enum AiDifficulty difficulty);

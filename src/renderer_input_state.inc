@@ -25,7 +25,6 @@ static float DistancePointToSegment(Vector2 p, Vector2 a, Vector2 b);
 static void DrawBeachWedge(Vector2 center, float radius, int sideIndex);
 static void DrawHarborMarker(const struct PortVisual *port, Vector2 center, float radius, int sideIndex);
 static int FindPortSideIndex(const struct PortVisual *port);
-static const char *PortLabel(const struct PortVisual *port);
 static void DrawPipRow(Vector2 center, int pipCount, float spacing, float dotRadius, Color color);
 Color PlayerColor(enum PlayerType player);
 static bool EdgeKeysMatch(int ax1, int ay1, int bx1, int by1, int ax2, int ay2, int bx2, int by2);

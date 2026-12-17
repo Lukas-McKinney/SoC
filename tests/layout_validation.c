@@ -113,6 +113,12 @@ static void check_turn_controls(struct MatchSession *session)
     PlayAutomationEvent((AutomationEvent){.type = 2, .params = {KEY_W}});
     assert(turnControlsHandlePanel(session) && !turnShortcutPressed(SHORTCUT_WATER_TRADE));
     assert(gTurnControls.keys[SHORTCUT_BUILD] == 'W' && gTurnControls.keys[SHORTCUT_WATER_TRADE] == 'B');
+    assert(!gTurnControls.reduceMotion);
+    SetMousePosition(GetScreenWidth()/2, GetScreenHeight()/2 + 120);
+    PlayAutomationEvent((AutomationEvent){.type = 6, .params = {MOUSE_BUTTON_LEFT}});
+    assert(turnControlsHandlePanel(session) && gTurnControls.reduceMotion);
+    PlayAutomationEvent((AutomationEvent){.type = 5, .params = {MOUSE_BUTTON_LEFT}});
+    assert(gTurnControls.autoRoll && gTurnControls.reminders);
     turnControlsReset();
     assert(turnShortcutPressed(SHORTCUT_BUILD));
     PlayAutomationEvent((AutomationEvent){.type = 1, .params = {KEY_W}});
@@ -128,6 +134,9 @@ static void check_turn_controls(struct MatchSession *session)
     map->rolledThisTurn = false;
     assert(!turnControlsUpdate(session, 61));
     assert(turnControlsUpdate(session, 63) && uiIsDiceRolling());
+    assert(uiGetDisplayedDieA() == 0 && uiGetDisplayedDieB() == 0);
+    gTurnControls.reduceMotion = false;
+    assert(uiIsDiceRolling() && uiGetDisplayedDieA() > 0 && uiGetDisplayedDieB() > 0);
     uiResumeMatch(0);
     uiAcceptHandoff(session);
     player->developmentCards[DEVELOPMENT_CARD_KNIGHT] = knights;

@@ -17,9 +17,10 @@ struct TurnControls
     char keys[SHORTCUT_COUNT + 1];
     bool autoRoll;
     bool reminders;
+    bool reduceMotion;
 };
 
-#define DEFAULT_TURN_CONTROLS ((struct TurnControls){"BTWE", false, true})
+#define DEFAULT_TURN_CONTROLS ((struct TurnControls){"BTWE", false, true, false})
 
 extern struct TurnControls gTurnControls;
 

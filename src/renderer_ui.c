@@ -1425,7 +1425,11 @@ void DrawDevelopmentCardDrawAnimation(const struct Map *map)
         }
     }
 
-    if (progress < 0.42f)
+    if (gTurnControls.reduceMotion)
+    {
+        currentCard = focusCard;
+    }
+    else if (progress < 0.42f)
     {
         phase = EaseOutCubic(progress / 0.42f);
         currentCard = LerpRectangle(startCard, focusCard, phase);
@@ -1631,6 +1635,7 @@ void DrawTurnPanel(const struct Map *map)
     const bool victoryOverlayVisible = uiIsVictoryOverlayVisible();
     const Rectangle dieA = {panel.x + UiScaled(20.0f), panel.y + UiScaled(76.0f), UiScaled(54.0f), UiScaled(54.0f)};
     const Rectangle dieB = {panel.x + UiScaled(84.0f), panel.y + UiScaled(76.0f), UiScaled(54.0f), UiScaled(54.0f)};
+    const bool animateDice = uiIsDiceRolling() && !gTurnControls.reduceMotion;
     const int shownTotal = uiIsDiceRolling() ? (uiGetDisplayedDieA() + uiGetDisplayedDieB()) : map->lastDiceRoll;
     const char *turnTitle = TextFormat("%s: %s", loc("Turn"), PlayerName(map->currentPlayer));
     const float headerTextY = panel.y + UiScaled(28.0f);
@@ -1716,8 +1721,8 @@ void DrawTurnPanel(const struct Map *map)
                                map->players[discardPlayer].controlMode == PLAYER_CONTROL_AI;
         const bool revealDiscard = gDiscardRevealPlayer == discardPlayer;
         DrawUiText(loc("Dice"), panel.x + UiScaled(16.0f), panel.y + UiScaled(48.0f), UiScaledFont(18), mutedText);
-        DrawDie(dieA, uiGetDisplayedDieA(), uiIsDiceRolling() ? -8.0f : -2.0f, 1.0f);
-        DrawDie(dieB, uiGetDisplayedDieB(), uiIsDiceRolling() ? 7.0f : 2.0f, 1.0f);
+        DrawDie(dieA, uiGetDisplayedDieA(), animateDice ? -8.0f : -2.0f, 1.0f);
+        DrawDie(dieB, uiGetDisplayedDieB(), animateDice ? 7.0f : 2.0f, 1.0f);
         DrawUiText(shownTotal > 0 ? TextFormat("%d", shownTotal) : "-", panel.x + UiScaled(178.0f), panel.y + UiScaled(72.0f), UiScaledFont(30), textColor);
         if (uiIsDiceRolling())
         {
@@ -1745,8 +1750,8 @@ void DrawTurnPanel(const struct Map *map)
         UpdateTurnButtonAnimation(&gRollDiceButtonAnimation, rollDiceButton, false);
         UpdateTurnButtonAnimation(&gEndTurnButtonAnimation, endTurnButton, false);
         DrawUiText(loc("Dice"), panel.x + UiScaled(16.0f), panel.y + UiScaled(48.0f), UiScaledFont(18), mutedText);
-        DrawDie(dieA, uiGetDisplayedDieA(), uiIsDiceRolling() ? -8.0f : -2.0f, 1.0f);
-        DrawDie(dieB, uiGetDisplayedDieB(), uiIsDiceRolling() ? 7.0f : 2.0f, 1.0f);
+        DrawDie(dieA, uiGetDisplayedDieA(), animateDice ? -8.0f : -2.0f, 1.0f);
+        DrawDie(dieB, uiGetDisplayedDieB(), animateDice ? 7.0f : 2.0f, 1.0f);
         DrawUiText(shownTotal > 0 ? TextFormat("%d", shownTotal) : "-", panel.x + UiScaled(178.0f), panel.y + UiScaled(72.0f), UiScaledFont(30), textColor);
         if (uiIsDiceRolling())
         {
@@ -1764,8 +1769,8 @@ void DrawTurnPanel(const struct Map *map)
         UpdateTurnButtonAnimation(&gRollDiceButtonAnimation, rollDiceButton, false);
         UpdateTurnButtonAnimation(&gEndTurnButtonAnimation, endTurnButton, false);
         DrawUiText(loc("Dice"), panel.x + UiScaled(16.0f), panel.y + UiScaled(48.0f), UiScaledFont(18), mutedText);
-        DrawDie(dieA, uiGetDisplayedDieA(), uiIsDiceRolling() ? -8.0f : -2.0f, 1.0f);
-        DrawDie(dieB, uiGetDisplayedDieB(), uiIsDiceRolling() ? 7.0f : 2.0f, 1.0f);
+        DrawDie(dieA, uiGetDisplayedDieA(), animateDice ? -8.0f : -2.0f, 1.0f);
+        DrawDie(dieB, uiGetDisplayedDieB(), animateDice ? 7.0f : 2.0f, 1.0f);
         DrawUiText(shownTotal > 0 ? TextFormat("%d", shownTotal) : "-", panel.x + UiScaled(178.0f), panel.y + UiScaled(72.0f), UiScaledFont(30), textColor);
         if (uiIsDiceRolling())
         {
@@ -1786,8 +1791,8 @@ void DrawTurnPanel(const struct Map *map)
     }
 
     DrawUiText(loc("Dice"), panel.x + UiScaled(16.0f), panel.y + UiScaled(48.0f), UiScaledFont(18), mutedText);
-    DrawDie(dieA, uiGetDisplayedDieA(), uiIsDiceRolling() ? -8.0f : -2.0f, 1.0f);
-    DrawDie(dieB, uiGetDisplayedDieB(), uiIsDiceRolling() ? 7.0f : 2.0f, 1.0f);
+    DrawDie(dieA, uiGetDisplayedDieA(), animateDice ? -8.0f : -2.0f, 1.0f);
+    DrawDie(dieB, uiGetDisplayedDieB(), animateDice ? 7.0f : 2.0f, 1.0f);
     DrawUiText(shownTotal > 0 ? TextFormat("%d", shownTotal) : "-", panel.x + UiScaled(178.0f), panel.y + UiScaled(72.0f), UiScaledFont(30), textColor);
     if (uiIsDiceRolling())
     {
@@ -2068,7 +2073,7 @@ static void DrawTurnActionButton(Rectangle bounds, const char *label, int fontSi
     const float hoverAmount = state->hoverAmount;
     const float pressAmount = state->pressAmount;
     const float activeAmount = state->activeAmount;
-    const float pulseWave = 0.5f + 0.5f * sinf((float)GetTime() * 5.4f);
+    const float pulseWave = gTurnControls.reduceMotion ? 0.5f : 0.5f + 0.5f * sinf((float)GetTime() * 5.4f);
     const float pulseAmount = activeAmount * (0.25f + 0.75f * pulseWave);
     const float scale = 1.0f + hoverAmount * 0.028f + pulseAmount * 0.024f - pressAmount * 0.015f;
     const float lift = hoverAmount * UiScaled(3.0f) + pulseAmount * UiScaled(2.2f) - pressAmount * UiScaled(1.6f);

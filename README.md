@@ -2,6 +2,12 @@
 
 Raylib-based Settlers of Catan prototype with procedural board rendering, playable match flow, hotseat support, and single-player AI opponents.
 
+## v0.4.0 development
+
+Specialized ports show a resource icon beside **2:1**. Generic ports still show **3:1**.
+
+Press **F1** during play and enable **Reduce motion** for stationary tiles, roads, buildings and development card reveals. Dice stay blank while rolling and show the result at the usual time. Press **F1** or **Esc** to save.
+
 ## v0.3.0
 
 Press **F5** to save a local game. Choose **Continue game** or press **F6** on the main menu for manual saves, autosaves and backups. See [local saves and recovery](docs/local-saves.md).

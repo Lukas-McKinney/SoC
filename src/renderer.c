@@ -8,6 +8,7 @@
 #include "renderer_internal.h"
 #include "renderer_ui.h"
 #include "settings_store.h"
+#include "turn_controls.h"
 #include "ui_state.h"
 #include <stdlib.h>
 #include <math.h>
@@ -1347,6 +1348,51 @@ static void DrawBeachWedge(Vector2 center, float radius, int sideIndex)
     DrawCircleV(LerpVec2(innerA, innerB, 0.72f), radius * 0.025f, Fade((Color){245, 236, 205, 255}, 0.36f));
 }
 
+// Draw in a 16-unit square so the silhouettes scale with the harbor.
+static void DrawResourceIcon(enum ResourceType resource, Vector2 center, float size)
+{
+    const Color brown = {89, 53, 30, 255};
+    rlPushMatrix();
+    rlTranslatef(center.x, center.y, 0);
+    rlScalef(size / 16, size / 16, 1);
+    switch (resource)
+    {
+    case RESOURCE_WOOD:
+        DrawRectangle(-2, 3, 4, 5, brown);
+        DrawTriangle((Vector2){0, -5}, (Vector2){-8, 5}, (Vector2){8, 5}, (Color){24, 91, 56, 255});
+        DrawTriangle((Vector2){0, -8}, (Vector2){-6, 0}, (Vector2){6, 0}, (Color){42, 127, 69, 255});
+        break;
+    case RESOURCE_WHEAT:
+        DrawRectangle(-1, -6, 2, 14, brown);
+        for (int y = -6; y <= 2; y += 4)
+        {
+            DrawLineEx((Vector2){-5, y}, (Vector2){0, y + 3}, 3, (Color){163, 91, 9, 255});
+            DrawLineEx((Vector2){5, y}, (Vector2){0, y + 3}, 3, (Color){210, 135, 8, 255});
+        }
+        break;
+    case RESOURCE_CLAY:
+        DrawRectangle(-8, 1, 7, 5, (Color){163, 56, 32, 255});
+        DrawRectangle(1, 1, 7, 5, (Color){163, 56, 32, 255});
+        DrawRectangle(-5, -6, 10, 5, (Color){201, 77, 42, 255});
+        break;
+    case RESOURCE_SHEEP:
+        DrawRectangle(-5, 2, 2, 5, brown);
+        DrawRectangle(1, 2, 2, 5, brown);
+        DrawEllipse(-1, 0, 7, 5, brown);
+        DrawEllipse(-1, 0, 5.5f, 3.5f, WHITE);
+        DrawCircle(5, -2, 3, brown);
+        break;
+    case RESOURCE_STONE:
+        DrawTriangle((Vector2){-2, -7}, (Vector2){-8, 5}, (Vector2){3, 6}, (Color){77, 92, 116, 255});
+        DrawTriangle((Vector2){-2, -7}, (Vector2){3, 6}, (Vector2){8, 3}, (Color){47, 53, 70, 255});
+        DrawTriangle((Vector2){-2, -7}, (Vector2){8, 3}, (Vector2){5, -5}, (Color){126, 145, 161, 255});
+        break;
+    default:
+        break;
+    }
+    rlPopMatrix();
+}
+
 static void DrawHarborMarker(const struct PortVisual *port, Vector2 center, float radius, int sideIndex)
 {
     int aIndex = 0;
@@ -1366,10 +1412,12 @@ static void DrawHarborMarker(const struct PortVisual *port, Vector2 center, floa
     DrawCircleV(dockA, 3, (Color){228, 166, 86, 255});
     DrawCircleV(dockB, 3, (Color){228, 166, 86, 255});
 
-    const char *label = PortLabel(port);
+    const char *label = port->generic ? "3:1" : "2:1";
     const int fontSize = (int)(radius * 0.23f);
     const int textWidth = MeasureUiText(label, fontSize);
-    const float width = fmaxf(radius * 0.62f, textWidth + 10);
+    const float iconSize = radius * 0.25f;
+    const float contentWidth = textWidth + (port->generic ? 0 : iconSize + radius * 0.05f);
+    const float width = fmaxf(radius * 0.62f, contentWidth + 10);
     const Rectangle token = {center.x - width / 2, center.y + radius * 0.11f, width, radius * 0.31f};
     const Color hull = {87, 52, 33, 255};
     const Color canvas = {255, 242, 205, 255};
@@ -1386,7 +1434,12 @@ static void DrawHarborMarker(const struct PortVisual *port, Vector2 center, floa
     rlPopMatrix();
     DrawRectangleRounded(token, 0.45f, 8, canvas);
     DrawRectangleRoundedLinesEx(token, 0.45f, 8, 1.5f, hull);
-    DrawUiText(label, center.x - textWidth / 2.0f, token.y + (token.height - fontSize) / 2, fontSize, hull);
+    DrawUiText(label, center.x - contentWidth / 2.0f, token.y + (token.height - fontSize) / 2, fontSize, hull);
+    if (!port->generic)
+    {
+        const Vector2 iconCenter = {center.x + (contentWidth - iconSize) / 2, token.y + token.height / 2};
+        DrawResourceIcon(port->resource, iconCenter, iconSize);
+    }
 }
 
 static int FindPortSideIndex(const struct PortVisual *port)
@@ -1457,16 +1510,6 @@ Vector2 Vec2NormalizeSafe(Vector2 v)
         return (Vector2){0.0f, 0.0f};
     }
     return (Vector2){v.x / len, v.y / len};
-}
-
-static const char *PortLabel(const struct PortVisual *port)
-{
-    if (port->generic)
-    {
-        return "3:1";
-    }
-
-    return TextFormat("2:1 %s", locPortResourceShort(port->resource));
 }
 
 static float DistancePointToSegment(Vector2 p, Vector2 a, Vector2 b)
@@ -1825,7 +1868,7 @@ void DrawTileHighlightBorder(Vector2 center, float radius, Color glowColor, Colo
         return;
     }
 
-    const float pulse = 0.94f + 0.06f * sinf((float)GetTime() * 8.0f);
+    const float pulse = gTurnControls.reduceMotion ? 1.0f : 0.94f + 0.06f * sinf((float)GetTime() * 8.0f);
     const float outerWidth = (7.0f + 7.0f * intensity) * pulse;
     const float innerWidth = 3.0f + 2.5f * intensity;
 
